@@ -6,30 +6,13 @@ import audiosystem.util.SystemLogger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * AudioPipeline — Builder-pattern implementation for composing audio pipelines.
- *
- * <p>Provides a fluent API for declarative pipeline construction:</p>
- * <pre>{@code
- * Pipeline pipeline = AudioPipeline.builder()
- *     .source(wavFileReader)
- *     .inputChannel(inputChannel)
- *     .processor(volumeControl)
- *     .outputChannel(outputChannel)
- *     .sink(speakerConsumer)
- *     .build();
- *
- * pipeline.start();
- * }</pre>
- *
- * <p><b>TODO for students:</b> Complete this implementation:</p>
- * <ul>
- *   <li>The {@code start()} method should launch sources and sinks in separate threads</li>
- *   <li>The {@code stop()} method should signal all threads to terminate and wait for them</li>
- *   <li>Handle errors gracefully (e.g., source runs out of data, sink fails to write)</li>
- *   <li>Consider using {@link java.util.concurrent.ExecutorService} for thread management</li>
- * </ul>
+ * Управляет запуском, остановкой и потоками всех компонентов системы.
  */
 public class AudioPipeline implements Pipeline {
 
@@ -37,7 +20,11 @@ public class AudioPipeline implements Pipeline {
     private final List<Runnable> sinkRunnables;
     private final List<Channel> channels;
     private final List<AudioProcessingStrategy> processors;
+
     private volatile boolean running = false;
+
+    // Пул потоков для параллельной работы компонентов
+    private ExecutorService executor;
 
     private AudioPipeline(Builder builder) {
         this.sourceRunnables = List.copyOf(builder.sourceRunnables);
@@ -46,9 +33,6 @@ public class AudioPipeline implements Pipeline {
         this.processors = List.copyOf(builder.processors);
     }
 
-    /**
-     * Creates a new pipeline builder.
-     */
     public static Builder builder() {
         return new Builder();
     }
@@ -64,20 +48,73 @@ public class AudioPipeline implements Pipeline {
                 + processors.size() + " processor(s), "
                 + sinkRunnables.size() + " sink(s)");
 
-        // TODO: Students should implement thread management here.
-        // Hint: use ExecutorService to launch source and sink runnables in separate threads.
-        // Each source reads data and puts it into a channel.
-        // Each sink takes data from a channel and writes it to output.
-        // Processors are applied between channels (see AudioProcessorPin for reference).
+        // Считаем нужное количество потоков: источники + приемники + 1 поток для процессора (если есть эффекты)
+        int threadCount = sourceRunnables.size() + sinkRunnables.size() + (!processors.isEmpty() ? 1 : 0);
+        executor = Executors.newFixedThreadPool(Math.max(1, threadCount));
+
+        // 1. Запускаем всех потребителей (Sinks), чтобы они начали ждать данные из трубы
+        for (Runnable sink : sinkRunnables) {
+            executor.submit(sink);
+        }
+
+        // 2. Если есть процессоры (эффекты) и как минимум 2 трубы, запускаем поток-обработчик
+        if (!processors.isEmpty() && channels.size() >= 2) {
+            executor.submit(() -> {
+                Channel inChannel = channels.get(0); // Берем из первого канала
+                Channel outChannel = channels.get(channels.size() - 1); // Кладем в последний канал
+
+                try {
+                    while (running && !Thread.currentThread().isInterrupted()) {
+                        byte[] data = inChannel.takeAudioData();
+
+                        // Паттерн "Ядовитая таблетка" (конец потока)
+                        if (data.length == 0) {
+                            outChannel.addAudioData(new byte[0]); // Передаем сигнал конца дальше
+                            break;
+                        }
+
+                        // Прогоняем звук через все добавленные эффекты
+                        byte[] processedData = data;
+                        for (AudioProcessingStrategy processor : processors) {
+                            processedData = processor.processAudio(processedData);
+                        }
+
+                        // Отправляем готовый звук дальше по конвейеру
+                        outChannel.addAudioData(processedData);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt(); // Восстанавливаем флаг прерывания
+                    SystemLogger.logInfo("Processor thread was interrupted.");
+                }
+            });
+        }
+
+        // 3. Запускаем источники (Sources), чтобы они начали генерировать/читать данные
+        for (Runnable source : sourceRunnables) {
+            executor.submit(source);
+        }
     }
 
     @Override
     public void stop() {
-        running = false;
-        SystemLogger.logInfo("Pipeline stopped");
+        if (!running) return;
 
-        // TODO: Students should implement graceful shutdown here.
-        // Hint: interrupt threads, close streams, flush channels.
+        running = false;
+        SystemLogger.logInfo("Pipeline stopping...");
+
+        if (executor != null && !executor.isShutdown()) {
+            // Посылаем сигнал прерывания (interrupt) всем потокам, чтобы они вышли из блокировок (take/put)
+            executor.shutdownNow();
+            try {
+                // Ждем максимум 2 секунды до полного завершения потоков
+                if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
+                    SystemLogger.logInfo("Warning: Some threads did not terminate gracefully.");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        SystemLogger.logInfo("Pipeline stopped completely.");
     }
 
     @Override
@@ -97,51 +134,36 @@ public class AudioPipeline implements Pipeline {
 
         private Builder() {}
 
-        /**
-         * Adds a source to the pipeline. The Runnable should read audio data
-         * and put it into a channel.
-         */
         public Builder source(Runnable sourceRunnable) {
             sourceRunnables.add(sourceRunnable);
             return this;
         }
 
-        /**
-         * Adds a channel to the pipeline for data flow between components.
-         */
         public Builder channel(Channel channel) {
             channels.add(channel);
             return this;
         }
 
-        /**
-         * Adds a processor to the pipeline.
-         */
         public Builder processor(AudioProcessingStrategy processor) {
             processors.add(processor);
             return this;
         }
 
-        /**
-         * Adds a sink to the pipeline. The Runnable should take audio data
-         * from a channel and write it to output.
-         */
         public Builder sink(Runnable sinkRunnable) {
             sinkRunnables.add(sinkRunnable);
             return this;
         }
 
-        /**
-         * Builds and returns the configured pipeline.
-         *
-         * @throws IllegalStateException if no sources or sinks are configured
-         */
         public AudioPipeline build() {
             if (sourceRunnables.isEmpty()) {
                 throw new IllegalStateException("Pipeline must have at least one source");
             }
             if (sinkRunnables.isEmpty()) {
                 throw new IllegalStateException("Pipeline must have at least one sink");
+            }
+            // Проверка логики конвейера: если есть эффекты, нужно минимум 2 трубы (до эффекта и после)
+            if (!processors.isEmpty() && channels.size() < 2) {
+                throw new IllegalStateException("Pipeline with processors must have at least an input and an output channel (2 channels)");
             }
             return new AudioPipeline(this);
         }

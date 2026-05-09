@@ -33,6 +33,7 @@ public class WAVFileReader {
                 System.arraycopy(buffer, 0, audioData, 0, bytesRead);
                 channel.addAudioData(audioData);
             }
+            channel.addAudioData(new byte[0]);
         }
     }
 }
