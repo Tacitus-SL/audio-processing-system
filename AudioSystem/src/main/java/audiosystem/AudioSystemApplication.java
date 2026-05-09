@@ -1,13 +1,21 @@
 package audiosystem;
 
+import audiosystem.channel.Channel;
+import audiosystem.consumer.FileWriterConsumer;
+import audiosystem.consumer.SpeakerConsumer;
+import audiosystem.pipeline.AudioPipeline;
+import audiosystem.pipeline.Pipeline;
+import audiosystem.processing.EchoStrategy;
 import audiosystem.processing.ProcessorChain;
 import audiosystem.processing.VolumeControlStrategy;
 import audiosystem.source.SineWaveGenerator;
+import audiosystem.source.WAVFileReader;
 import audiosystem.util.SystemLogger;
 import audiosystem.util.WAVUtils;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+import javax.sound.sampled.AudioFormat;
 import java.io.File;
 
 @SpringBootApplication
@@ -27,6 +35,10 @@ public class AudioSystemApplication {
         Pipeline pipeline = AudioPipeline.builder()
                 .source(() -> {
                     try {
+                        // Для SineWaveGenerator передаем формат вручную
+                        AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
+                        channel1.addSubchannelData("format", format);
+                        
                         // Источник кидает звук и потом пустой массив (конец)
                         channel1.addAudioData(generator.generate());
                         channel1.addAudioData(new byte[0]);
@@ -62,7 +74,7 @@ public class AudioSystemApplication {
 
             SineWaveGenerator generator = new SineWaveGenerator(440.0, 2.0, 0.5);
             ProcessorChain chain = new ProcessorChain().add(new VolumeControlStrategy(1.5));
-            FileWriter fileWriter = new FileWriter(new File("demo_output.wav"), processorToSinkChannel);
+            FileWriterConsumer fileWriter = new FileWriterConsumer(new File("demo_output.wav"), processorToSinkChannel);
 
             Thread sinkThread = new Thread(() -> {
                 try {
@@ -74,6 +86,10 @@ public class AudioSystemApplication {
 
             Thread processorThread = new Thread(() -> {
                 try {
+                    // Пересылаем метаданные из входного канала в выходной
+                    AudioFormat format = (AudioFormat) sourceToProcessorChannel.takeSubchannelData("format");
+                    processorToSinkChannel.addSubchannelData("format", format);
+
                     while (true) {
                         byte[] input = sourceToProcessorChannel.takeAudioData();
 
@@ -94,6 +110,11 @@ public class AudioSystemApplication {
             Thread sourceThread = new Thread(() -> {
                 try {
                     SystemLogger.logInfo("[Source] Генерирую звук...");
+                    
+                    // Передаем формат
+                    AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
+                    sourceToProcessorChannel.addSubchannelData("format", format);
+
                     byte[] audioData = generator.generate();
 
                     sourceToProcessorChannel.addAudioData(audioData);
@@ -136,11 +157,11 @@ public class AudioSystemApplication {
 
             // 3. Собираем конвейер через BUILDER (Прямо как в задании на стр. 4!)
             Pipeline pipeline = AudioPipeline.builder()
-                    .source(reader::readAndSend)    // Источник
+                    .source(reader::readAndSend)    // Источник (теперь кидает формат)
                     .channel(inChannel)             // Труба до эффектов
-                    .processor(effects)             // Эффекты
+                    .processor(effects)             // Эффекты (теперь пробрасывают формат)
                     .channel(outChannel)            // Труба после эффектов
-                    .sink(speaker::receiveAndPlay)  // Динамики
+                    .sink(speaker::receiveAndPlay)  // Динамики (теперь ждут формат)
                     .build();
 
             // 4. Запускаем конвейер!

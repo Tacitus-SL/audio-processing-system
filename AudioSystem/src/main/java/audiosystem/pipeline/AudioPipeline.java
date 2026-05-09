@@ -4,6 +4,7 @@ import audiosystem.channel.Channel;
 import audiosystem.processing.AudioProcessingStrategy;
 import audiosystem.util.SystemLogger;
 
+import javax.sound.sampled.AudioFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -64,6 +65,10 @@ public class AudioPipeline implements Pipeline {
                 Channel outChannel = channels.get(channels.size() - 1); // Кладем в последний канал
 
                 try {
+                    // Пересылаем метаданные формата
+                    AudioFormat format = (AudioFormat) inChannel.takeSubchannelData("format");
+                    outChannel.addSubchannelData("format", format);
+
                     while (running && !Thread.currentThread().isInterrupted()) {
                         byte[] data = inChannel.takeAudioData();
 

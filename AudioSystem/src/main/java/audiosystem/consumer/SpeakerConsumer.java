@@ -10,35 +10,37 @@ import javax.sound.sampled.SourceDataLine;
 public class SpeakerConsumer {
 
     private final Channel channel;
-    private final int sampleRate;
 
     public SpeakerConsumer(Channel channel) {
         this.channel = channel;
-        this.sampleRate = 44100;
     }
 
     public void receiveAndPlay() {
-        System.out.println("[SpeakerConsumer] Ожидаю данные для воспроизведения...");
+        System.out.println("[SpeakerConsumer] Ожидаю метаданные формата...");
+        
+        try {
+            AudioFormat format = (AudioFormat) channel.takeSubchannelData("format");
+            System.out.println("[SpeakerConsumer] Формат получен: " + format);
+            
+            DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
+            try (SourceDataLine speakers = (SourceDataLine) AudioSystem.getLine(info)) {
+                speakers.open(format);
+                speakers.start();
 
-        AudioFormat format = new AudioFormat(sampleRate, 16, 1, true, false);
-        DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
+                System.out.println("[SpeakerConsumer] Воспроизведение запущено.");
 
-        try (SourceDataLine speakers = (SourceDataLine) AudioSystem.getLine(info)) {
-            speakers.open(format);
-            speakers.start();
+                while (true) {
+                    byte[] data = channel.takeAudioData();
 
-            while (true) {
-                byte[] data = channel.takeAudioData();
+                    if (data.length == 0) {
+                        break;
+                    }
 
-                if (data.length == 0) {
-                    break;
+                    speakers.write(data, 0, data.length);
                 }
 
-                speakers.write(data, 0, data.length);
+                System.out.println("[SpeakerConsumer] Воспроизведение окончено.");
             }
-
-            System.out.println("[SpeakerConsumer] Воспроизведение окончено.");
-
         } catch (Exception e) {
             e.printStackTrace();
         }

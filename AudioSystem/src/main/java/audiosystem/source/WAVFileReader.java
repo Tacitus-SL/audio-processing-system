@@ -23,6 +23,8 @@ public class WAVFileReader {
     public void readAndSend() throws UnsupportedAudioFileException, IOException, LineUnavailableException, InterruptedException {
         try (AudioInputStream audioInputStream = AudioSystem.getAudioInputStream(file)) {
             AudioFormat format = audioInputStream.getFormat();
+            channel.addSubchannelData("format", format);
+
             byte[] buffer = new byte[4096]; // A buffer to hold read data.
             int bytesRead;
 

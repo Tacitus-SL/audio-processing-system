@@ -64,12 +64,8 @@ public class Channel {
      * @throws InterruptedException If interrupted while waiting to add data to the subchannel buffer.
      */
     public void addSubchannelData(String key, Object data) throws InterruptedException {
-        BlockingQueue<Object> subchannel = subchannels.get(key);
-        if (subchannel != null) {
-            subchannel.put(data);
-        } else {
-            throw new IllegalArgumentException("Subchannel with key " + key + " does not exist.");
-        }
+        BlockingQueue<Object> subchannel = subchannels.computeIfAbsent(key, k -> new ArrayBlockingQueue<>(10));
+        subchannel.put(data);
     }
 
     /**
