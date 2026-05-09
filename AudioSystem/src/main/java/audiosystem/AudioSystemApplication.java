@@ -22,43 +22,66 @@ import java.io.File;
 public class AudioSystemApplication {
 
     public static void main(String[] args) {
+        SystemLogger.logInfo("=== Starting Advanced Audio Pipeline Demo (Problem 2) ===");
+
         // 1. Создаем трубы
         Channel channel1 = new Channel(20);
         Channel channel2 = new Channel(20);
 
-        // 2. Создаем элементы
-        SineWaveGenerator generator = new SineWaveGenerator(440.0, 3.0); // 3 секунды звука
-        ProcessorChain chain = new ProcessorChain().add(new VolumeControlStrategy(0.5));
-        SpeakerConsumer speaker = new SpeakerConsumer(channel2); // Колонки
+        // 2. Создаем компоненты
+        // Генерируем 3 секунды звука (частота 440Гц - Ля)
+        SineWaveGenerator generator = new SineWaveGenerator(440.0, 3.0, 0.5); 
 
-        // 3. Строим Конвейер через крутой Builder
+        // Создаем цепочку эффектов: Noise Gate -> Volume Control -> Echo
+        ProcessorChain chain = new ProcessorChain()
+                .add(new NoiseGateStrategy(1000))       // Убираем совсем тихие шумы
+                .add(new VolumeControlStrategy(1.2))    // Чуть-чуть усиливаем
+                .add(new EchoStrategy(400, 0.6, 44100)); // Добавляем заметное эхо (400мс)
+
+        SpeakerConsumer speaker = new SpeakerConsumer(channel2);
+        
+        // Создаем файл для записи параллельно с воспроизведением
+        File outputFile = new File("processed_demo.wav");
+        FileWriterConsumer fileWriter = new FileWriterConsumer(outputFile, channel2);
+
+        // 3. Строим Конвейер через Builder
         Pipeline pipeline = AudioPipeline.builder()
                 .source(() -> {
                     try {
-                        // Для SineWaveGenerator передаем формат вручную
+                        SystemLogger.logInfo("[Source] Генерирую синусоиду...");
                         AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
                         channel1.addSubchannelData("format", format);
                         
-                        // Источник кидает звук и потом пустой массив (конец)
-                        channel1.addAudioData(generator.generate());
-                        channel1.addAudioData(new byte[0]);
-                    } catch (InterruptedException e) {}
+                        byte[] audioData = generator.generate();
+                        channel1.addAudioData(audioData);
+                        channel1.addAudioData(new byte[0]); // Сигнал конца
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                 })
                 .channel(channel1)
                 .processor(chain)
                 .channel(channel2)
-                .sink(speaker::receiveAndPlay)
+                .sink(speaker::receiveAndPlay)  // Первый потребитель: колонки
+                .sink(() -> {                    // Второй потребитель: файл
+                    try {
+                        fileWriter.receiveAndWrite();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                })
                 .build();
 
         // 4. Запуск!
         pipeline.start();
 
-        // Ждем 4 секунды, чтобы дать звуку доиграть, затем корректно завершаем потоки
+        // Ждем завершения (3 сек звука + эхо + время на запись)
         try {
-            Thread.sleep(4000);
+            Thread.sleep(6000);
         } catch (InterruptedException e) {}
 
         pipeline.stop();
+        SystemLogger.logInfo("=== Demo Finished. File saved to: " + outputFile.getAbsolutePath() + " ===");
     }
 
     /**

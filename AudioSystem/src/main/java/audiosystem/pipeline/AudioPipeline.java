@@ -55,7 +55,13 @@ public class AudioPipeline implements Pipeline {
 
         // 1. Запускаем всех потребителей (Sinks), чтобы они начали ждать данные из трубы
         for (Runnable sink : sinkRunnables) {
-            executor.submit(sink);
+            executor.submit(() -> {
+                try {
+                    sink.run();
+                } catch (Exception e) {
+                    SystemLogger.logError("Sink failed", e);
+                }
+            });
         }
 
         // 2. Если есть процессоры (эффекты) и как минимум 2 трубы, запускаем поток-обработчик
@@ -90,13 +96,21 @@ public class AudioPipeline implements Pipeline {
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt(); // Восстанавливаем флаг прерывания
                     SystemLogger.logInfo("Processor thread was interrupted.");
+                } catch (Exception e) {
+                    SystemLogger.logError("Processor chain failed", e);
                 }
             });
         }
 
         // 3. Запускаем источники (Sources), чтобы они начали генерировать/читать данные
         for (Runnable source : sourceRunnables) {
-            executor.submit(source);
+            executor.submit(() -> {
+                try {
+                    source.run();
+                } catch (Exception e) {
+                    SystemLogger.logError("Source failed", e);
+                }
+            });
         }
     }
 
