@@ -108,6 +108,6 @@ public class ConfigManagerUI extends Application {
     }
 
     public static void launchUI(String[] args) {
-        launch(args);
+        // javafx.application.Application.launch(ConfigManagerUI.class, args);
     }
 }

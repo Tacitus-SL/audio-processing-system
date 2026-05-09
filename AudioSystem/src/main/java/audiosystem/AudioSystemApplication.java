@@ -6,6 +6,7 @@ import audiosystem.consumer.SpeakerConsumer;
 import audiosystem.pipeline.AudioPipeline;
 import audiosystem.pipeline.Pipeline;
 import audiosystem.processing.EchoStrategy;
+import audiosystem.processing.NoiseGateStrategy;
 import audiosystem.processing.ProcessorChain;
 import audiosystem.processing.VolumeControlStrategy;
 import audiosystem.source.SineWaveGenerator;
@@ -62,7 +63,13 @@ public class AudioSystemApplication {
                 .channel(channel1)
                 .processor(chain)
                 .channel(channel2)
-                .sink(speaker::receiveAndPlay)  // Первый потребитель: колонки
+                .sink(() -> {
+                    try {
+                        speaker.receiveAndPlay();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                })  // Первый потребитель: колонки
                 .sink(() -> {                    // Второй потребитель: файл
                     try {
                         fileWriter.receiveAndWrite();
@@ -180,11 +187,23 @@ public class AudioSystemApplication {
 
             // 3. Собираем конвейер через BUILDER (Прямо как в задании на стр. 4!)
             Pipeline pipeline = AudioPipeline.builder()
-                    .source(reader::readAndSend)    // Источник (теперь кидает формат)
+                    .source(() -> {
+                        try {
+                            reader.readAndSend();
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    })    // Источник (теперь кидает формат)
                     .channel(inChannel)             // Труба до эффектов
                     .processor(effects)             // Эффекты (теперь пробрасывают формат)
                     .channel(outChannel)            // Труба после эффектов
-                    .sink(speaker::receiveAndPlay)  // Динамики (теперь ждут формат)
+                    .sink(() -> {
+                        try {
+                            speaker.receiveAndPlay();
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    })  // Динамики (теперь ждут формат)
                     .build();
 
             // 4. Запускаем конвейер!
