@@ -10,6 +10,7 @@ import java.util.ArrayList;
 public class ObservableChannel extends Channel {
 
     private ArrayList<DataPin> subscribers = new ArrayList<>();
+    private volatile byte[] lastData;
 
     public ObservableChannel(int bufferSize) {
         super(bufferSize);
@@ -27,11 +28,20 @@ public class ObservableChannel extends Channel {
 
     @Override
     public void addAudioData(byte[] data) throws InterruptedException {
+        this.lastData = data;
         super.addAudioData(data);
         // Notify all subscribers (Pins) that new data is available.
         for (DataPin pin : subscribers) {
             pin.notifyDataAvailable();
         }
+    }
+
+    /**
+     * Returns the last audio data chunk added to this channel.
+     * Useful for visualization without consuming the data.
+     */
+    public byte[] getLastData() {
+        return lastData;
     }
 
     public void notifyDataAvailable() {

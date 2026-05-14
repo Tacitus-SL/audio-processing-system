@@ -1,5 +1,6 @@
 package audiosystem;
 
+import audiosystem.config.ConfigManagerUI;
 import audiosystem.channel.Channel;
 import audiosystem.consumer.FileWriterConsumer;
 import audiosystem.consumer.SpeakerConsumer;
@@ -23,6 +24,15 @@ import java.io.File;
 public class AudioSystemApplication {
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("--demo")) {
+            runDemo();
+        } else {
+            SystemLogger.logInfo("Starting ConfigManager UI...");
+            ConfigManagerUI.launchUI(args);
+        }
+    }
+
+    private static void runDemo() {
         SystemLogger.logInfo("=== Starting Advanced Audio Pipeline Demo (Problem 2) ===");
 
         // 1. Создаем трубы

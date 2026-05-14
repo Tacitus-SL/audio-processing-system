@@ -1,113 +1,533 @@
 package audiosystem.config;
 
+import audiosystem.channel.ObservableChannel;
+import audiosystem.consumer.FileWriterConsumer;
+import audiosystem.consumer.SpeakerConsumer;
+import audiosystem.pipeline.AudioPipeline;
+import audiosystem.pipeline.Pipeline;
+import audiosystem.processing.*;
+import audiosystem.source.SineWaveGenerator;
+import audiosystem.source.WAVFileReader;
+import audiosystem.util.SystemLogger;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
+import javax.sound.sampled.AudioFormat;
+import java.io.File;
+
 /**
- * ConfigManagerUI — JavaFX application skeleton for the audio processing system.
- *
- * <p><b>TODO for students:</b> Extend this UI to include:</p>
- * <ul>
- *   <li>Source selection (file, microphone, network, generator)</li>
- *   <li>Processor configuration (select processors, adjust parameters)</li>
- *   <li>Sink selection (speakers, file, network)</li>
- *   <li>Start/Stop controls</li>
- *   <li>Real-time audio waveform or spectrum visualization</li>
- *   <li>Logging panel for system messages</li>
- * </ul>
- *
- * <p>Tip: Use {@code Platform.runLater()} for thread-safe UI updates
- * from audio processing threads.</p>
+ * ConfigManagerUI — JavaFX application for configuring and monitoring the audio pipeline.
  */
 public class ConfigManagerUI extends Application {
 
+    /* ── Style constants ───────────────────────────────────────── */
+    private static final String COLOR_BG          = "#1e1e2e";
+    private static final String COLOR_PANEL       = "#2a2a3d";
+    private static final String COLOR_ACCENT      = "#7c3aed";
+    private static final String COLOR_ACCENT_HOVER = "#6d28d9";
+    private static final String COLOR_GREEN       = "#22c55e";
+    private static final String COLOR_RED         = "#ef4444";
+    private static final String COLOR_TEXT        = "#e2e8f0";
+    private static final String COLOR_TEXT_DIM    = "#94a3b8";
+    private static final String COLOR_BORDER      = "#3f3f5c";
+
+    /* ── Pipeline state ────────────────────────────────────────── */
+    private Pipeline activePipeline;
+    private ObservableChannel inputChannel;
+    private ObservableChannel outputChannel;
+    private AudioWaveformView waveformView;
+
+    /* ── UI elements ───────────────────────────────────────────── */
+    private TextArea logArea;
+    private ComboBox<String> sourceCombo;
+    private TextField sourceFilePath;
+    private Slider sineFreqSlider;
+    private Label sineFreqLabel;
+    private Slider volumeSlider;
+    private Label volumeLabel;
+    private Slider noiseThresholdSlider;
+    private Label noiseLabel;
+    private Slider echoDelaySlider;
+    private Label echoDelayLabel;
+    private Slider echoGainSlider;
+    private Label echoGainLabel;
+    private CheckBox volumeCheck;
+    private CheckBox noiseGateCheck;
+    private CheckBox echoCheck;
+    private CheckBox monoToStereoCheck;
+    private ComboBox<String> sinkCombo;
+    private TextField sinkFilePath;
+    private Button startButton;
+    private Button stopButton;
+    private Label statusLabel;
+    private HBox fileSourceBox;
+    private VBox sineParamsBox;
+    private HBox fileSinkBox;
+
     @Override
     public void start(Stage primaryStage) {
-        // --- Title ---
-        Label titleLabel = new Label("Audio Processing System");
-        titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+        inputChannel  = new ObservableChannel(50);
+        outputChannel = new ObservableChannel(50);
 
-        // --- Source selection ---
-        Label sourceLabel = new Label("Audio Source:");
-        ComboBox<String> sourceCombo = new ComboBox<>();
-        sourceCombo.getItems().addAll("WAV File", "Microphone", "Sine Wave Generator");
-        sourceCombo.setValue("Sine Wave Generator");
+        BorderPane root = new BorderPane();
+        root.setStyle("-fx-background-color: " + COLOR_BG + ";");
 
-        // --- Processor selection ---
-        Label processorLabel = new Label("Processors:");
-        CheckBox volumeCheck = new CheckBox("Volume Control");
-        // TODO: Add checkboxes for your other processors
+        /* ── Left panel: configuration ─────────────────────────── */
+        VBox configPanel = buildConfigPanel(primaryStage);
+        ScrollPane configScroll = new ScrollPane(configPanel);
+        configScroll.setFitToWidth(true);
+        configScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        configScroll.setStyle("-fx-background: " + COLOR_BG + "; -fx-background-color: " + COLOR_BG + "; -fx-border-color: " + COLOR_BORDER + "; -fx-border-width: 0 1 0 0;");
+        configScroll.setPrefWidth(420);
+        configScroll.setMinWidth(380);
+        configScroll.setMaxWidth(600);
 
-        // --- Sink selection ---
-        Label sinkLabel = new Label("Audio Sink:");
-        ComboBox<String> sinkCombo = new ComboBox<>();
-        sinkCombo.getItems().addAll("Speakers", "WAV File");
-        sinkCombo.setValue("WAV File");
+        /* ── Right panel: visualization + logs ─────────────────── */
+        VBox rightPanel = buildRightPanel();
 
-        // --- Controls ---
-        Button startButton = new Button("Start");
-        Button stopButton = new Button("Stop");
-        stopButton.setDisable(true);
-        Label statusLabel = new Label("Status: Ready");
+        /* ── Main split ────────────────────────────────────────── */
+        SplitPane splitPane = new SplitPane(configScroll, rightPanel);
+        splitPane.setDividerPositions(0.35);
+        splitPane.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-padding: 0;");
+        SplitPane.setResizableWithParent(configScroll, false);
 
-        startButton.setOnAction(event -> {
-            statusLabel.setText("Status: Running...");
-            startButton.setDisable(true);
-            stopButton.setDisable(false);
-            // TODO: Start the audio pipeline in a background thread
-        });
+        root.setCenter(splitPane);
 
-        stopButton.setOnAction(event -> {
-            statusLabel.setText("Status: Stopped");
-            startButton.setDisable(false);
-            stopButton.setDisable(true);
-            // TODO: Stop the audio pipeline
-        });
+        /* ── Top bar ───────────────────────────────────────────── */
+        HBox topBar = buildTopBar();
+        root.setTop(topBar);
 
-        HBox controlBox = new HBox(10, startButton, stopButton);
-
-        // --- Visualization placeholder ---
-        Label vizLabel = new Label("Waveform Visualization:");
-        // TODO: Replace this with a Canvas or custom Node for real-time waveform display.
-        // Hint: Use javafx.scene.canvas.Canvas and AnimationTimer for smooth rendering.
-        Pane vizPlaceholder = new Pane();
-        vizPlaceholder.setMinHeight(150);
-        vizPlaceholder.setStyle("-fx-border-color: gray; -fx-border-width: 1; -fx-background-color: black;");
-
-        // --- Log area ---
-        Label logLabel = new Label("Log:");
-        TextArea logArea = new TextArea();
-        logArea.setEditable(false);
-        logArea.setPrefRowCount(5);
-        logArea.setStyle("-fx-font-family: monospace;");
-
-        // --- Layout ---
-        VBox root = new VBox(10,
-                titleLabel,
-                new Separator(),
-                sourceLabel, sourceCombo,
-                processorLabel, volumeCheck,
-                sinkLabel, sinkCombo,
-                new Separator(),
-                controlBox, statusLabel,
-                new Separator(),
-                vizLabel, vizPlaceholder,
-                new Separator(),
-                logLabel, logArea
-        );
-        root.setPadding(new Insets(15));
-
-        Scene scene = new Scene(root, 500, 650);
+        Scene scene = new Scene(root, 1100, 750);
         primaryStage.setTitle("Audio Processing System");
+        primaryStage.setMinWidth(850);
+        primaryStage.setMinHeight(600);
         primaryStage.setScene(scene);
         primaryStage.show();
     }
 
+    /* ================================================================
+     *  TOP BAR
+     * ================================================================ */
+    private HBox buildTopBar() {
+        Label title = new Label("🎵  Audio Processing System");
+        title.setFont(Font.font("System", FontWeight.BOLD, 18));
+        title.setTextFill(Color.web(COLOR_TEXT));
+        title.setMinWidth(Region.USE_PREF_SIZE);
+
+        statusLabel = new Label("● Ready");
+        statusLabel.setFont(Font.font("System", FontWeight.SEMI_BOLD, 13));
+        statusLabel.setTextFill(Color.web(COLOR_GREEN));
+        statusLabel.setMinWidth(Region.USE_PREF_SIZE);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        startButton = new Button("▶  Start");
+        startButton.setMinWidth(Region.USE_PREF_SIZE);
+        styleButton(startButton, COLOR_GREEN, "#ffffff");
+        stopButton = new Button("■  Stop");
+        stopButton.setMinWidth(Region.USE_PREF_SIZE);
+        styleButton(stopButton, COLOR_RED, "#ffffff");
+        stopButton.setDisable(true);
+
+        startButton.setOnAction(e -> onStart());
+        stopButton.setOnAction(e -> onStop());
+
+        HBox bar = new HBox(16, title, spacer, statusLabel, startButton, stopButton);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.setFillHeight(true);
+        bar.setPadding(new Insets(12, 20, 12, 20));
+        bar.setStyle("-fx-background-color: " + COLOR_PANEL + "; "
+                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-width: 0 0 1 0;");
+        return bar;
+    }
+
+    /* ================================================================
+     *  LEFT CONFIG PANEL
+     * ================================================================ */
+    private VBox buildConfigPanel(Stage stage) {
+        VBox panel = new VBox(16);
+        panel.setPadding(new Insets(16));
+        panel.setStyle("-fx-background-color: " + COLOR_BG + ";");
+
+        panel.getChildren().addAll(
+                buildSourceSection(stage),
+                buildProcessorSection(),
+                buildSinkSection(stage)
+        );
+        return panel;
+    }
+
+    /* ── Source section ─────────────────────────────────────── */
+    private VBox buildSourceSection(Stage stage) {
+        VBox section = createSection("Audio Source");
+
+        sourceCombo = styledCombo("WAV File", "Sine Wave Generator");
+        sourceCombo.setValue("Sine Wave Generator");
+
+        // WAV file row
+        sourceFilePath = styledTextField("Select WAV file…");
+        Button browseBtn = smallButton("Browse");
+        browseBtn.setOnAction(e -> {
+            FileChooser fc = new FileChooser();
+            fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("WAV Files", "*.wav"));
+            File f = fc.showOpenDialog(stage);
+            if (f != null) sourceFilePath.setText(f.getAbsolutePath());
+        });
+        fileSourceBox = new HBox(8, sourceFilePath, browseBtn);
+        fileSourceBox.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(sourceFilePath, Priority.ALWAYS);
+
+        // Sine params
+        sineFreqSlider = styledSlider(100, 2000, 440);
+        sineFreqLabel = dimLabel("440 Hz");
+        sineFreqSlider.valueProperty().addListener((o, ov, nv) ->
+                sineFreqLabel.setText(nv.intValue() + " Hz"));
+        sineParamsBox = new VBox(4, dimLabel("Frequency"), sineFreqSlider, sineFreqLabel);
+
+        updateSourceVisibility();
+        sourceCombo.setOnAction(e -> updateSourceVisibility());
+
+        section.getChildren().addAll(dimLabel("Type"), sourceCombo, fileSourceBox, sineParamsBox);
+        return section;
+    }
+
+    private void updateSourceVisibility() {
+        boolean isWav = "WAV File".equals(sourceCombo.getValue());
+        fileSourceBox.setVisible(isWav);
+        fileSourceBox.setManaged(isWav);
+        sineParamsBox.setVisible(!isWav);
+        sineParamsBox.setManaged(!isWav);
+    }
+
+    /* ── Processor section ─────────────────────────────────── */
+    private VBox buildProcessorSection() {
+        VBox section = createSection("Processors");
+
+        // Volume
+        volumeCheck = styledCheckBox("Volume Control");
+        volumeSlider = styledSlider(0, 3, 1.0);
+        volumeLabel = dimLabel("1.0×");
+        volumeSlider.valueProperty().addListener((o, ov, nv) ->
+                volumeLabel.setText(String.format("%.1f×", nv.doubleValue())));
+        volumeSlider.disableProperty().bind(volumeCheck.selectedProperty().not());
+        HBox volRow = sliderRow(volumeSlider, volumeLabel);
+
+        // Noise Gate
+        noiseGateCheck = styledCheckBox("Noise Gate");
+        noiseThresholdSlider = styledSlider(0, 5000, 500);
+        noiseLabel = dimLabel("500");
+        noiseThresholdSlider.valueProperty().addListener((o, ov, nv) ->
+                noiseLabel.setText(String.valueOf(nv.intValue())));
+        noiseThresholdSlider.disableProperty().bind(noiseGateCheck.selectedProperty().not());
+        HBox gateRow = sliderRow(noiseThresholdSlider, noiseLabel);
+
+        // Echo
+        echoCheck = styledCheckBox("Echo");
+        echoDelaySlider = styledSlider(50, 1000, 300);
+        echoDelayLabel = dimLabel("300 ms");
+        echoDelaySlider.valueProperty().addListener((o, ov, nv) ->
+                echoDelayLabel.setText(nv.intValue() + " ms"));
+        echoGainSlider = styledSlider(0, 1, 0.5);
+        echoGainLabel = dimLabel("0.50");
+        echoGainSlider.valueProperty().addListener((o, ov, nv) ->
+                echoGainLabel.setText(String.format("%.2f", nv.doubleValue())));
+        echoDelaySlider.disableProperty().bind(echoCheck.selectedProperty().not());
+        echoGainSlider.disableProperty().bind(echoCheck.selectedProperty().not());
+        HBox delayRow = sliderRow(echoDelaySlider, echoDelayLabel);
+        HBox gainRow  = sliderRow(echoGainSlider, echoGainLabel);
+        VBox echoParams = new VBox(2, dimLabel("Delay"), delayRow, dimLabel("Feedback"), gainRow);
+
+        // Mono to Stereo
+        monoToStereoCheck = styledCheckBox("Mono → Stereo");
+
+        section.getChildren().addAll(
+                volumeCheck, volRow,
+                separator(),
+                noiseGateCheck, gateRow,
+                separator(),
+                echoCheck, echoParams,
+                separator(),
+                monoToStereoCheck
+        );
+        return section;
+    }
+
+    /* ── Sink section ──────────────────────────────────────── */
+    private VBox buildSinkSection(Stage stage) {
+        VBox section = createSection("Audio Output");
+
+        sinkCombo = styledCombo("Speakers", "WAV File");
+        sinkCombo.setValue("Speakers");
+
+        sinkFilePath = styledTextField("output.wav");
+        Button saveAsBtn = smallButton("Save As");
+        saveAsBtn.setOnAction(e -> {
+            FileChooser fc = new FileChooser();
+            fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("WAV Files", "*.wav"));
+            File f = fc.showSaveDialog(stage);
+            if (f != null) sinkFilePath.setText(f.getAbsolutePath());
+        });
+        fileSinkBox = new HBox(8, sinkFilePath, saveAsBtn);
+        fileSinkBox.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(sinkFilePath, Priority.ALWAYS);
+
+        updateSinkVisibility();
+        sinkCombo.setOnAction(e -> updateSinkVisibility());
+
+        section.getChildren().addAll(dimLabel("Type"), sinkCombo, fileSinkBox);
+        return section;
+    }
+
+    private void updateSinkVisibility() {
+        boolean isFile = "WAV File".equals(sinkCombo.getValue());
+        fileSinkBox.setVisible(isFile);
+        fileSinkBox.setManaged(isFile);
+    }
+
+    /* ================================================================
+     *  RIGHT PANEL: visualization + logs
+     * ================================================================ */
+    private VBox buildRightPanel() {
+        VBox panel = new VBox(12);
+        panel.setPadding(new Insets(16));
+        panel.setStyle("-fx-background-color: " + COLOR_BG + ";");
+
+        /* ── Waveform ──────────────────────────────────────────── */
+        Label vizTitle = sectionTitle("Real-time Waveform");
+        waveformView = new AudioWaveformView(600, 220, outputChannel);
+        StackPane waveformContainer = new StackPane(waveformView);
+        waveformContainer.setStyle("-fx-background-color: #111122; -fx-background-radius: 8; "
+                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 8; -fx-border-width: 1;");
+        waveformContainer.setPadding(new Insets(4));
+        waveformContainer.setMinHeight(200);
+        waveformContainer.setMaxHeight(Double.MAX_VALUE);
+
+        // Make canvas responsive
+        waveformView.widthProperty().bind(waveformContainer.widthProperty().subtract(10));
+        waveformView.heightProperty().bind(waveformContainer.heightProperty().subtract(10));
+        VBox.setVgrow(waveformContainer, Priority.ALWAYS);
+
+        /* ── Log panel ─────────────────────────────────────────── */
+        Label logTitle = sectionTitle("System Logs");
+        logArea = new TextArea();
+        logArea.setEditable(false);
+        logArea.setWrapText(true);
+        logArea.setStyle("-fx-control-inner-background: #111122; -fx-text-fill: " + COLOR_GREEN + "; "
+                + "-fx-font-family: 'Monospace'; -fx-font-size: 12px; "
+                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 8; -fx-background-radius: 8;");
+        VBox.setVgrow(logArea, Priority.ALWAYS);
+        logArea.setMaxHeight(Double.MAX_VALUE);
+        logArea.setPrefHeight(300);
+
+        SystemLogger.addListener(msg -> Platform.runLater(() -> {
+            logArea.appendText(msg + "\n");
+            logArea.setScrollTop(Double.MAX_VALUE);
+        }));
+
+        panel.getChildren().addAll(vizTitle, waveformContainer, logTitle, logArea);
+        VBox.setVgrow(panel, Priority.ALWAYS);
+        return panel;
+    }
+
+    /* ================================================================
+     *  PIPELINE CONTROL
+     * ================================================================ */
+    private void onStart() {
+        try {
+            startPipeline();
+            startButton.setDisable(true);
+            stopButton.setDisable(false);
+            statusLabel.setText("● Running");
+            statusLabel.setTextFill(Color.web(COLOR_ACCENT));
+        } catch (Exception ex) {
+            SystemLogger.logError("Failed to start pipeline", ex);
+            new Alert(Alert.AlertType.ERROR, "Error: " + ex.getMessage()).showAndWait();
+        }
+    }
+
+    private void onStop() {
+        stopPipeline();
+        startButton.setDisable(false);
+        stopButton.setDisable(true);
+        statusLabel.setText("● Stopped");
+        statusLabel.setTextFill(Color.web(COLOR_TEXT_DIM));
+    }
+
+    private void startPipeline() throws Exception {
+        inputChannel  = new ObservableChannel(50);
+        outputChannel = new ObservableChannel(50);
+        inputChannel.addSubchannel("format", 1);
+        outputChannel.addSubchannel("format", 1);
+        waveformView.setChannel(outputChannel);
+
+        AudioPipeline.Builder builder = AudioPipeline.builder();
+
+        // ── Source ────────────────────────────────────────────
+        if ("WAV File".equals(sourceCombo.getValue())) {
+            File f = new File(sourceFilePath.getText());
+            if (!f.exists()) throw new Exception("Source file not found: " + f.getPath());
+            WAVFileReader reader = new WAVFileReader(f, inputChannel);
+            builder.source(() -> {
+                try { reader.readAndSend(); }
+                catch (Exception e) { SystemLogger.logError("Source read error", e); }
+            });
+        } else {
+            double freq = sineFreqSlider.getValue();
+            SineWaveGenerator gen = new SineWaveGenerator(freq, 10.0, 0.5);
+            builder.source(() -> {
+                try {
+                    AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
+                    inputChannel.addSubchannelData("format", format);
+                    inputChannel.addAudioData(gen.generate());
+                    inputChannel.addAudioData(new byte[0]);
+                } catch (Exception e) { SystemLogger.logError("Source generation error", e); }
+            });
+        }
+
+        builder.channel(inputChannel);
+
+        // ── Processors ───────────────────────────────────────
+        ProcessorChain chain = new ProcessorChain();
+        if (volumeCheck.isSelected())       chain.add(new VolumeControlStrategy(volumeSlider.getValue()));
+        if (noiseGateCheck.isSelected())     chain.add(new NoiseGateStrategy((int) noiseThresholdSlider.getValue()));
+        if (echoCheck.isSelected())          chain.add(new EchoStrategy((int) echoDelaySlider.getValue(), echoGainSlider.getValue(), 44100));
+        if (monoToStereoCheck.isSelected())  chain.add(new MonoToStereoStrategy());
+
+        builder.processor(chain);
+        builder.channel(outputChannel);
+
+        // ── Sink ─────────────────────────────────────────────
+        if ("Speakers".equals(sinkCombo.getValue())) {
+            SpeakerConsumer speaker = new SpeakerConsumer(outputChannel);
+            builder.sink(() -> {
+                try { speaker.receiveAndPlay(); }
+                catch (Exception e) { SystemLogger.logError("Playback error", e); }
+            });
+        } else {
+            File f = new File(sinkFilePath.getText());
+            FileWriterConsumer writer = new FileWriterConsumer(f, outputChannel);
+            builder.sink(() -> {
+                try { writer.receiveAndWrite(); }
+                catch (Exception e) { SystemLogger.logError("File write error", e); }
+            });
+        }
+
+        activePipeline = builder.build();
+        activePipeline.start();
+        SystemLogger.logInfo("Pipeline started.");
+    }
+
+    private void stopPipeline() {
+        if (activePipeline != null) {
+            activePipeline.stop();
+            SystemLogger.logInfo("Pipeline stopped.");
+        }
+    }
+
+    /* ================================================================
+     *  UI HELPER FACTORIES
+     * ================================================================ */
+    private VBox createSection(String title) {
+        Label lbl = sectionTitle(title);
+        VBox box = new VBox(8);
+        box.setPadding(new Insets(14));
+        box.setStyle("-fx-background-color: " + COLOR_PANEL + "; -fx-background-radius: 10; "
+                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 10; -fx-border-width: 1;");
+        box.getChildren().add(lbl);
+        return box;
+    }
+
+    private Label sectionTitle(String text) {
+        Label lbl = new Label(text);
+        lbl.setFont(Font.font("System", FontWeight.BOLD, 14));
+        lbl.setTextFill(Color.web(COLOR_TEXT));
+        return lbl;
+    }
+
+    private Label dimLabel(String text) {
+        Label lbl = new Label(text);
+        lbl.setFont(Font.font("System", 12));
+        lbl.setTextFill(Color.web(COLOR_TEXT_DIM));
+        return lbl;
+    }
+
+    @SafeVarargs
+    private final <T> ComboBox<T> styledCombo(T... items) {
+        ComboBox<T> cb = new ComboBox<>();
+        cb.getItems().addAll(items);
+        cb.setMaxWidth(Double.MAX_VALUE);
+        cb.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-text-fill: " + COLOR_TEXT + "; "
+                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 6; -fx-background-radius: 6;");
+        return cb;
+    }
+
+    private TextField styledTextField(String prompt) {
+        TextField tf = new TextField();
+        tf.setPromptText(prompt);
+        tf.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-text-fill: " + COLOR_TEXT + "; "
+                + "-fx-prompt-text-fill: " + COLOR_TEXT_DIM + "; "
+                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 6; -fx-background-radius: 6;");
+        return tf;
+    }
+
+    private Slider styledSlider(double min, double max, double value) {
+        Slider s = new Slider(min, max, value);
+        s.setShowTickLabels(false);
+        s.setShowTickMarks(false);
+        s.setMaxWidth(Double.MAX_VALUE);
+        return s;
+    }
+
+    private CheckBox styledCheckBox(String text) {
+        CheckBox cb = new CheckBox(text);
+        cb.setTextFill(Color.web(COLOR_TEXT));
+        cb.setFont(Font.font("System", 13));
+        return cb;
+    }
+
+    private HBox sliderRow(Slider slider, Label valueLabel) {
+        HBox row = new HBox(8, slider, valueLabel);
+        row.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(slider, Priority.ALWAYS);
+        valueLabel.setMinWidth(50);
+        return row;
+    }
+
+    private Button smallButton(String text) {
+        Button btn = new Button(text);
+        btn.setStyle("-fx-background-color: " + COLOR_ACCENT + "; -fx-text-fill: white; "
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 12;");
+        btn.setOnMouseEntered(e -> btn.setStyle("-fx-background-color: " + COLOR_ACCENT_HOVER + "; -fx-text-fill: white; "
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 12;"));
+        btn.setOnMouseExited(e -> btn.setStyle("-fx-background-color: " + COLOR_ACCENT + "; -fx-text-fill: white; "
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 12;"));
+        return btn;
+    }
+
+    private void styleButton(Button btn, String bg, String fg) {
+        String base = "-fx-background-color: " + bg + "; -fx-text-fill: " + fg + "; "
+                + "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 8 20; -fx-cursor: hand; -fx-font-size: 13;";
+        btn.setStyle(base);
+    }
+
+    private Separator separator() {
+        Separator sep = new Separator();
+        sep.setStyle("-fx-background-color: " + COLOR_BORDER + ";");
+        return sep;
+    }
+
     public static void launchUI(String[] args) {
-        // javafx.application.Application.launch(ConfigManagerUI.class, args);
+        Application.launch(ConfigManagerUI.class, args);
     }
 }
