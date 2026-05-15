@@ -15,13 +15,17 @@ package audiosystem.processing;
  */
 public class VolumeControlStrategy implements AudioProcessingStrategy {
 
-    private final double volumeFactor;
+    private volatile double volumeFactor;
 
     /**
      * @param volumeFactor multiplier for sample amplitude.
      *                     1.0 = unchanged, 0.5 = half volume, 2.0 = double volume.
      */
     public VolumeControlStrategy(double volumeFactor) {
+        setVolumeFactor(volumeFactor);
+    }
+
+    public void setVolumeFactor(double volumeFactor) {
         if (volumeFactor < 0) {
             throw new IllegalArgumentException("Volume factor must be non-negative, got: " + volumeFactor);
         }

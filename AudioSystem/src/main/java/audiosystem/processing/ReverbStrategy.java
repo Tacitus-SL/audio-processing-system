@@ -7,8 +7,8 @@ package audiosystem.processing;
  */
 public class ReverbStrategy implements AudioProcessingStrategy {
 
-    private final double mix;       // Соотношение исходного и обработанного сигнала (0.0 - dry, 1.0 - wet)
-    private final double feedback;  // Коэффициент затухания (размер комнаты)
+    private volatile double mix;       // Соотношение исходного и обработанного сигнала (0.0 - dry, 1.0 - wet)
+    private volatile double feedback;  // Коэффициент затухания (размер комнаты)
     private final short[][] combBuffers;
     private final int[] combIndices;
     private final int[] combDelays;
@@ -19,8 +19,8 @@ public class ReverbStrategy implements AudioProcessingStrategy {
      * @param sampleRate Частота дискретизации
      */
     public ReverbStrategy(double roomSize, double mix, int sampleRate) {
-        this.mix = Math.max(0, Math.min(1.0, mix));
-        this.feedback = Math.max(0, Math.min(0.95, roomSize));
+        setMix(mix);
+        setRoomSize(roomSize);
 
         // Наборы фиксированных задержек для Comb-фильтров (в миллисекундах)
         // Эти значения подобраны для минимизации резонансов
@@ -35,6 +35,14 @@ public class ReverbStrategy implements AudioProcessingStrategy {
             this.combBuffers[i] = new short[this.combDelays[i]];
             this.combIndices[i] = 0;
         }
+    }
+
+    public void setMix(double mix) {
+        this.mix = Math.max(0, Math.min(1.0, mix));
+    }
+
+    public void setRoomSize(double roomSize) {
+        this.feedback = Math.max(0, Math.min(0.95, roomSize));
     }
 
     @Override

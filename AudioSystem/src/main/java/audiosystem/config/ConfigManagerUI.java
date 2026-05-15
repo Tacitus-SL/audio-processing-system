@@ -50,6 +50,12 @@ public class ConfigManagerUI extends Application {
     private ObservableChannel inputChannel;
     private ObservableChannel outputChannel;
     private AudioWaveformView waveformView;
+    private SineWaveSource activeSineSource;
+    private VolumeControlStrategy activeVolumeStrategy;
+    private NoiseGateStrategy activeNoiseGateStrategy;
+    private EchoStrategy activeEchoStrategy;
+    private DistortionStrategy activeDistortionStrategy;
+    private ReverbStrategy activeReverbStrategy;
 
     /* ── UI elements ───────────────────────────────────────────── */
     private TextArea logArea;
@@ -103,18 +109,18 @@ public class ConfigManagerUI extends Application {
         configScroll.setFitToWidth(true);
         configScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         configScroll.setStyle("-fx-background: " + COLOR_BG + "; -fx-background-color: " + COLOR_BG + "; -fx-border-color: " + COLOR_BORDER + "; -fx-border-width: 0 1 0 0;");
-        configScroll.setPrefWidth(420);
-        configScroll.setMinWidth(380);
-        configScroll.setMaxWidth(600);
+        configScroll.setPrefWidth(520);
+        configScroll.setMinWidth(460);
 
         /* ── Right panel: visualization + logs ─────────────────── */
         VBox rightPanel = buildRightPanel();
 
         /* ── Main split ────────────────────────────────────────── */
         SplitPane splitPane = new SplitPane(configScroll, rightPanel);
-        splitPane.setDividerPositions(0.35);
+        splitPane.setDividerPositions(0.40);
         splitPane.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-padding: 0;");
-        SplitPane.setResizableWithParent(configScroll, false);
+        SplitPane.setResizableWithParent(configScroll, true);
+        SplitPane.setResizableWithParent(rightPanel, true);
 
         root.setCenter(splitPane);
 
@@ -134,13 +140,13 @@ public class ConfigManagerUI extends Application {
      *  TOP BAR
      * ================================================================ */
     private HBox buildTopBar(Stage stage) {
-        Label title = new Label("🎵  Audio Processing System");
-        title.setFont(Font.font("System", FontWeight.BOLD, 18));
+        Label title = new Label("Audio Processing System");
+        title.setFont(Font.font("System", FontWeight.BOLD, 30));
         title.setTextFill(Color.web(COLOR_TEXT));
         title.setMinWidth(Region.USE_PREF_SIZE);
 
         statusLabel = new Label("● Ready");
-        statusLabel.setFont(Font.font("System", FontWeight.SEMI_BOLD, 13));
+        statusLabel.setFont(Font.font("System", FontWeight.SEMI_BOLD, 26));
         statusLabel.setTextFill(Color.web(COLOR_GREEN));
         statusLabel.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -167,7 +173,7 @@ public class ConfigManagerUI extends Application {
         HBox bar = new HBox(16, title, spacer, saveBtn, loadBtn, statusLabel, startButton, stopButton);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setFillHeight(true);
-        bar.setPadding(new Insets(12, 20, 12, 20));
+        bar.setPadding(new Insets(14, 20, 14, 20));
         bar.setStyle("-fx-background-color: " + COLOR_PANEL + "; "
                 + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-width: 0 0 1 0;");
         return bar;
@@ -179,6 +185,7 @@ public class ConfigManagerUI extends Application {
     private VBox buildConfigPanel(Stage stage) {
         VBox panel = new VBox(16);
         panel.setPadding(new Insets(16));
+        panel.setFillWidth(true);
         panel.setStyle("-fx-background-color: " + COLOR_BG + ";");
 
         panel.getChildren().addAll(
@@ -212,8 +219,12 @@ public class ConfigManagerUI extends Application {
         // Sine params
         sineFreqSlider = styledSlider(100, 2000, 440);
         sineFreqLabel = dimLabel("440 Hz");
-        sineFreqSlider.valueProperty().addListener((o, ov, nv) ->
-                sineFreqLabel.setText(nv.intValue() + " Hz"));
+        sineFreqSlider.valueProperty().addListener((o, ov, nv) -> {
+            sineFreqLabel.setText(nv.intValue() + " Hz");
+            if (activeSineSource != null) {
+                activeSineSource.setFrequency(nv.doubleValue());
+            }
+        });
         sineParamsBox = new VBox(4, dimLabel("Frequency"), sineFreqSlider, sineFreqLabel);
 
         updateSourceVisibility();
@@ -225,10 +236,12 @@ public class ConfigManagerUI extends Application {
 
     private void updateSourceVisibility() {
         boolean isWav = "WAV File".equals(sourceCombo.getValue());
+        boolean isSine = "Sine Wave Generator".equals(sourceCombo.getValue());
+
         fileSourceBox.setVisible(isWav);
         fileSourceBox.setManaged(isWav);
-        sineParamsBox.setVisible(!isWav);
-        sineParamsBox.setManaged(!isWav);
+        sineParamsBox.setVisible(isSine);
+        sineParamsBox.setManaged(isSine);
     }
 
     /* ── Processor section ─────────────────────────────────── */
@@ -237,32 +250,63 @@ public class ConfigManagerUI extends Application {
 
         // Volume
         volumeCheck = styledCheckBox("Volume Control");
+        volumeCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeVolumeStrategy != null) {
+                activeVolumeStrategy.setVolumeFactor(nv ? volumeSlider.getValue() : 1.0);
+            }
+        });
         volumeSlider = styledSlider(0, 3, 1.0);
         volumeLabel = dimLabel("1.0×");
-        volumeSlider.valueProperty().addListener((o, ov, nv) ->
-                volumeLabel.setText(String.format("%.1f×", nv.doubleValue())));
+        volumeSlider.valueProperty().addListener((o, ov, nv) -> {
+                volumeLabel.setText(String.format("%.1f×", nv.doubleValue()));
+                if (activeVolumeStrategy != null) {
+                    activeVolumeStrategy.setVolumeFactor(nv.doubleValue());
+                }
+        });
         volumeSlider.disableProperty().bind(volumeCheck.selectedProperty().not());
         HBox volRow = sliderRow(volumeSlider, volumeLabel);
 
         // Noise Gate
         noiseGateCheck = styledCheckBox("Noise Gate");
+        noiseGateCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeNoiseGateStrategy != null) {
+                activeNoiseGateStrategy.setThreshold(nv ? (int) noiseThresholdSlider.getValue() : 0);
+            }
+        });
         noiseThresholdSlider = styledSlider(0, 5000, 500);
         noiseLabel = dimLabel("500");
-        noiseThresholdSlider.valueProperty().addListener((o, ov, nv) ->
-                noiseLabel.setText(String.valueOf(nv.intValue())));
+        noiseThresholdSlider.valueProperty().addListener((o, ov, nv) -> {
+                noiseLabel.setText(String.valueOf(nv.intValue()));
+                if (activeNoiseGateStrategy != null) {
+                    activeNoiseGateStrategy.setThreshold(nv.intValue());
+                }
+        });
         noiseThresholdSlider.disableProperty().bind(noiseGateCheck.selectedProperty().not());
         HBox gateRow = sliderRow(noiseThresholdSlider, noiseLabel);
 
         // Echo
         echoCheck = styledCheckBox("Echo");
+        echoCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeEchoStrategy != null) {
+                activeEchoStrategy.setDecayFactor(nv ? echoGainSlider.getValue() : 0.0);
+            }
+        });
         echoDelaySlider = styledSlider(50, 1000, 300);
         echoDelayLabel = dimLabel("300 ms");
-        echoDelaySlider.valueProperty().addListener((o, ov, nv) ->
-                echoDelayLabel.setText(nv.intValue() + " ms"));
+        echoDelaySlider.valueProperty().addListener((o, ov, nv) -> {
+                echoDelayLabel.setText(nv.intValue() + " ms");
+                if (activeEchoStrategy != null) {
+                    activeEchoStrategy.setDelayMs(nv.intValue());
+                }
+        });
         echoGainSlider = styledSlider(0, 1, 0.5);
         echoGainLabel = dimLabel("0.50");
-        echoGainSlider.valueProperty().addListener((o, ov, nv) ->
-                echoGainLabel.setText(String.format("%.2f", nv.doubleValue())));
+        echoGainSlider.valueProperty().addListener((o, ov, nv) -> {
+                echoGainLabel.setText(String.format("%.2f", nv.doubleValue()));
+                if (activeEchoStrategy != null) {
+                    activeEchoStrategy.setDecayFactor(nv.doubleValue());
+                }
+        });
         echoDelaySlider.disableProperty().bind(echoCheck.selectedProperty().not());
         echoGainSlider.disableProperty().bind(echoCheck.selectedProperty().not());
         HBox delayRow = sliderRow(echoDelaySlider, echoDelayLabel);
@@ -271,14 +315,27 @@ public class ConfigManagerUI extends Application {
 
         // Distortion
         distortionCheck = styledCheckBox("Distortion");
+        distortionCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeDistortionStrategy != null) {
+                activeDistortionStrategy.setGain(nv ? distortionGainSlider.getValue() : 1.0);
+            }
+        });
         distortionGainSlider = styledSlider(1, 10, 5.0);
         distortionGainLabel = dimLabel("5.0×");
-        distortionGainSlider.valueProperty().addListener((o, ov, nv) ->
-                distortionGainLabel.setText(String.format("%.1f×", nv.doubleValue())));
+        distortionGainSlider.valueProperty().addListener((o, ov, nv) -> {
+                distortionGainLabel.setText(String.format("%.1f×", nv.doubleValue()));
+                if (activeDistortionStrategy != null) {
+                    activeDistortionStrategy.setGain(nv.doubleValue());
+                }
+        });
         distortionThresholdSlider = styledSlider(0.1, 1.0, 0.5);
         distortionThresholdLabel = dimLabel("0.50");
-        distortionThresholdSlider.valueProperty().addListener((o, ov, nv) ->
-                distortionThresholdLabel.setText(String.format("%.2f", nv.doubleValue())));
+        distortionThresholdSlider.valueProperty().addListener((o, ov, nv) -> {
+                distortionThresholdLabel.setText(String.format("%.2f", nv.doubleValue()));
+                if (activeDistortionStrategy != null) {
+                    activeDistortionStrategy.setThreshold(nv.doubleValue());
+                }
+        });
         
         distortionGainSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
         distortionThresholdSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
@@ -289,14 +346,27 @@ public class ConfigManagerUI extends Application {
 
         // Reverb
         reverbCheck = styledCheckBox("Reverb (Room)");
+        reverbCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeReverbStrategy != null) {
+                activeReverbStrategy.setMix(nv ? reverbMixSlider.getValue() : 0.0);
+            }
+        });
         reverbRoomSlider = styledSlider(0, 1, 0.5);
         reverbRoomLabel = dimLabel("0.50");
-        reverbRoomSlider.valueProperty().addListener((o, ov, nv) ->
-                reverbRoomLabel.setText(String.format("%.2f", nv.doubleValue())));
+        reverbRoomSlider.valueProperty().addListener((o, ov, nv) -> {
+                reverbRoomLabel.setText(String.format("%.2f", nv.doubleValue()));
+                if (activeReverbStrategy != null) {
+                    activeReverbStrategy.setRoomSize(nv.doubleValue());
+                }
+        });
         reverbMixSlider = styledSlider(0, 1, 0.4);
         reverbMixLabel = dimLabel("0.40");
-        reverbMixSlider.valueProperty().addListener((o, ov, nv) ->
-                reverbMixLabel.setText(String.format("%.2f", nv.doubleValue())));
+        reverbMixSlider.valueProperty().addListener((o, ov, nv) -> {
+                reverbMixLabel.setText(String.format("%.2f", nv.doubleValue()));
+                if (activeReverbStrategy != null) {
+                    activeReverbStrategy.setMix(nv.doubleValue());
+                }
+        });
         
         reverbRoomSlider.disableProperty().bind(reverbCheck.selectedProperty().not());
         reverbMixSlider.disableProperty().bind(reverbCheck.selectedProperty().not());
@@ -363,6 +433,9 @@ public class ConfigManagerUI extends Application {
         VBox panel = new VBox(12);
         panel.setPadding(new Insets(16));
         panel.setStyle("-fx-background-color: " + COLOR_BG + ";");
+        VBox.setVgrow(panel, Priority.ALWAYS);
+        panel.setMaxHeight(Double.MAX_VALUE);
+        panel.setFillWidth(true);
 
         /* ── Waveform ──────────────────────────────────────────── */
         Label vizTitle = sectionTitle("Real-time Waveform");
@@ -373,11 +446,11 @@ public class ConfigManagerUI extends Application {
         waveformContainer.setPadding(new Insets(4));
         waveformContainer.setMinHeight(200);
         waveformContainer.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(waveformContainer, Priority.ALWAYS);
 
         // Make canvas responsive
         waveformView.widthProperty().bind(waveformContainer.widthProperty().subtract(10));
         waveformView.heightProperty().bind(waveformContainer.heightProperty().subtract(10));
-        VBox.setVgrow(waveformContainer, Priority.ALWAYS);
 
         /* ── Log panel ─────────────────────────────────────────── */
         Label logTitle = sectionTitle("System Logs");
@@ -385,7 +458,7 @@ public class ConfigManagerUI extends Application {
         logArea.setEditable(false);
         logArea.setWrapText(true);
         logArea.setStyle("-fx-control-inner-background: #111122; -fx-text-fill: " + COLOR_GREEN + "; "
-                + "-fx-font-family: 'Monospace'; -fx-font-size: 12px; "
+                + "-fx-font-family: 'Monospace'; -fx-font-size: 20px; "
                 + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 8; -fx-background-radius: 8;");
         VBox.setVgrow(logArea, Priority.ALWAYS);
         logArea.setMaxHeight(Double.MAX_VALUE);
@@ -397,7 +470,6 @@ public class ConfigManagerUI extends Application {
         }));
 
         panel.getChildren().addAll(vizTitle, waveformContainer, logTitle, logArea);
-        VBox.setVgrow(panel, Priority.ALWAYS);
         return panel;
     }
 
@@ -426,6 +498,13 @@ public class ConfigManagerUI extends Application {
     }
 
     private void startPipeline() throws Exception {
+        activeSineSource = null;
+        activeVolumeStrategy = null;
+        activeNoiseGateStrategy = null;
+        activeEchoStrategy = null;
+        activeDistortionStrategy = null;
+        activeReverbStrategy = null;
+
         inputChannel  = new ObservableChannel(50);
         outputChannel = new ObservableChannel(50);
         inputChannel.addSubchannel("format", 1);
@@ -448,19 +527,34 @@ public class ConfigManagerUI extends Application {
             builder.source(source);
         } else {
             double freq = sineFreqSlider.getValue();
-            SineWaveSource source = new SineWaveSource(freq, 10.0, 0.5);
-            builder.source(source);
+            activeSineSource = new SineWaveSource(freq, 10.0, 0.5);
+            builder.source(activeSineSource);
         }
 
         builder.channel(inputChannel);
 
         // ── Processors ───────────────────────────────────────
         ProcessorChain chain = new ProcessorChain();
-        if (volumeCheck.isSelected())       chain.add(new VolumeControlStrategy(volumeSlider.getValue()));
-        if (noiseGateCheck.isSelected())     chain.add(new NoiseGateStrategy((int) noiseThresholdSlider.getValue()));
-        if (echoCheck.isSelected())          chain.add(new EchoStrategy((int) echoDelaySlider.getValue(), echoGainSlider.getValue(), 44100));
-        if (reverbCheck.isSelected())        chain.add(new ReverbStrategy(reverbRoomSlider.getValue(), reverbMixSlider.getValue(), 44100));
-        if (distortionCheck.isSelected())    chain.add(new DistortionStrategy(distortionGainSlider.getValue(), distortionThresholdSlider.getValue()));
+        if (volumeCheck.isSelected()) {
+            activeVolumeStrategy = new VolumeControlStrategy(volumeSlider.getValue());
+            chain.add(activeVolumeStrategy);
+        }
+        if (noiseGateCheck.isSelected()) {
+            activeNoiseGateStrategy = new NoiseGateStrategy((int) noiseThresholdSlider.getValue());
+            chain.add(activeNoiseGateStrategy);
+        }
+        if (echoCheck.isSelected()) {
+            activeEchoStrategy = new EchoStrategy((int) echoDelaySlider.getValue(), echoGainSlider.getValue(), 44100);
+            chain.add(activeEchoStrategy);
+        }
+        if (reverbCheck.isSelected()) {
+            activeReverbStrategy = new ReverbStrategy(reverbRoomSlider.getValue(), reverbMixSlider.getValue(), 44100);
+            chain.add(activeReverbStrategy);
+        }
+        if (distortionCheck.isSelected()) {
+            activeDistortionStrategy = new DistortionStrategy(distortionGainSlider.getValue(), distortionThresholdSlider.getValue());
+            chain.add(activeDistortionStrategy);
+        }
         if (monoToStereoCheck.isSelected())  chain.add(new MonoToStereoStrategy());
 
         builder.processor(chain);
@@ -484,6 +578,13 @@ public class ConfigManagerUI extends Application {
     private void stopPipeline() {
         if (activePipeline != null) {
             activePipeline.stop();
+            activePipeline = null;
+            activeSineSource = null;
+            activeVolumeStrategy = null;
+            activeNoiseGateStrategy = null;
+            activeEchoStrategy = null;
+            activeDistortionStrategy = null;
+            activeReverbStrategy = null;
             SystemLogger.logInfo("Pipeline stopped.");
         }
     }
@@ -598,7 +699,7 @@ public class ConfigManagerUI extends Application {
     private VBox createSection(String title) {
         Label lbl = sectionTitle(title);
         VBox box = new VBox(8);
-        box.setPadding(new Insets(14));
+        box.setPadding(new Insets(16));
         box.setStyle("-fx-background-color: " + COLOR_PANEL + "; -fx-background-radius: 10; "
                 + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 10; -fx-border-width: 1;");
         box.getChildren().add(lbl);
@@ -607,14 +708,14 @@ public class ConfigManagerUI extends Application {
 
     private Label sectionTitle(String text) {
         Label lbl = new Label(text);
-        lbl.setFont(Font.font("System", FontWeight.BOLD, 14));
+        lbl.setFont(Font.font("System", FontWeight.BOLD, 30));
         lbl.setTextFill(Color.web(COLOR_TEXT));
         return lbl;
     }
 
     private Label dimLabel(String text) {
         Label lbl = new Label(text);
-        lbl.setFont(Font.font("System", 12));
+        lbl.setFont(Font.font("System", 28));
         lbl.setTextFill(Color.web(COLOR_TEXT_DIM));
         return lbl;
     }
@@ -624,8 +725,16 @@ public class ConfigManagerUI extends Application {
         ComboBox<T> cb = new ComboBox<>();
         cb.getItems().addAll(items);
         cb.setMaxWidth(Double.MAX_VALUE);
-        cb.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-text-fill: " + COLOR_TEXT + "; "
-                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 6; -fx-background-radius: 6;");
+        cb.setPrefHeight(38);
+        cb.setStyle(
+            "-fx-background-color: " + COLOR_BG + "; " +
+            "-fx-text-fill: " + COLOR_TEXT + "; " +
+            "-fx-border-color: " + COLOR_BORDER + "; " +
+            "-fx-border-radius: 6; " +
+            "-fx-background-radius: 6; " +
+            "-fx-font-size: 28px; " +   // ← размер текста внутри
+            "-fx-padding: 6 10;"        // ← отступы внутри
+        );
         return cb;
     }
 
@@ -649,7 +758,7 @@ public class ConfigManagerUI extends Application {
     private CheckBox styledCheckBox(String text) {
         CheckBox cb = new CheckBox(text);
         cb.setTextFill(Color.web(COLOR_TEXT));
-        cb.setFont(Font.font("System", 13));
+        cb.setFont(Font.font("System", 28));
         return cb;
     }
 
@@ -664,17 +773,17 @@ public class ConfigManagerUI extends Application {
     private Button smallButton(String text) {
         Button btn = new Button(text);
         btn.setStyle("-fx-background-color: " + COLOR_ACCENT + "; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 12;");
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 26;");
         btn.setOnMouseEntered(e -> btn.setStyle("-fx-background-color: " + COLOR_ACCENT_HOVER + "; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 12;"));
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 26;"));
         btn.setOnMouseExited(e -> btn.setStyle("-fx-background-color: " + COLOR_ACCENT + "; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 12;"));
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 26;"));
         return btn;
     }
 
     private void styleButton(Button btn, String bg, String fg) {
         String base = "-fx-background-color: " + bg + "; -fx-text-fill: " + fg + "; "
-                + "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 8 20; -fx-cursor: hand; -fx-font-size: 13;";
+                + "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 10 28; -fx-cursor: hand; -fx-font-size: 26;";
         btn.setStyle(base);
     }
 

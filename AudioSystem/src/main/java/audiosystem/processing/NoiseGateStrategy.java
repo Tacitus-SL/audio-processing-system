@@ -5,13 +5,17 @@ package audiosystem.processing;
  */
 public class NoiseGateStrategy implements AudioProcessingStrategy {
 
-    private final int threshold;
+    private volatile int threshold;
 
     /**
      * @param threshold Порог громкости (от 0 до 32767).
      *                  Например, 500 уберет тихое фоновое шипение.
      */
     public NoiseGateStrategy(int threshold) {
+        setThreshold(threshold);
+    }
+
+    public void setThreshold(int threshold) {
         this.threshold = threshold;
     }
 

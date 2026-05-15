@@ -32,9 +32,9 @@ public class SineWaveGenerator {
     /** Standard CD-quality sample rate. */
     public static final int SAMPLE_RATE = 44100;
 
-    private final double frequency;
+    private volatile double frequency;
     private final double durationSeconds;
-    private final double amplitude;
+    private volatile double amplitude;
 
     /**
      * Creates a sine wave generator with full amplitude.
@@ -110,7 +110,13 @@ public class SineWaveGenerator {
         return data;
     }
 
-    public double getFrequency() { return frequency; }
-    public double getDurationSeconds() { return durationSeconds; }
-    public double getAmplitude() { return amplitude; }
+    public void setFrequency(double frequency) {
+        if (frequency <= 0) throw new IllegalArgumentException("Frequency must be positive");
+        this.frequency = frequency;
+    }
+
+    public void setAmplitude(double amplitude) {
+        if (amplitude < 0 || amplitude > 1) throw new IllegalArgumentException("Amplitude must be 0.0 to 1.0");
+        this.amplitude = amplitude;
+    }
 }

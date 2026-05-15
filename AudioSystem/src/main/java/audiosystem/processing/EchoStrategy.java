@@ -6,8 +6,9 @@ package audiosystem.processing;
  */
 public class EchoStrategy implements AudioProcessingStrategy {
 
-    private final double decayFactor; // Сила эха (например, 0.5 - в два раза тише)
-    private final short[] delayBuffer; // Буфер для хранения старых сэмплов
+    private volatile double decayFactor; // Сила эха (например, 0.5 - в два раза тише)
+    private short[] delayBuffer; // Буфер для хранения старых сэмплов
+    private final int sampleRate;
     private int bufferIndex = 0;
 
     /**
@@ -16,14 +17,25 @@ public class EchoStrategy implements AudioProcessingStrategy {
      * @param sampleRate Частота дискретизации (обычно 44100)
      */
     public EchoStrategy(int delayMs, double decayFactor, int sampleRate) {
+        this.sampleRate = sampleRate;
         this.decayFactor = decayFactor;
-        // Вычисляем, сколько сэмплов помещается в нужную задержку
+        setDelayMs(delayMs);
+    }
+
+    public void setDecayFactor(double decayFactor) {
+        this.decayFactor = decayFactor;
+    }
+
+    public synchronized void setDelayMs(int delayMs) {
         int delaySamples = (delayMs * sampleRate) / 1000;
-        this.delayBuffer = new short[delaySamples];
+        if (delayBuffer == null || delayBuffer.length != delaySamples) {
+            this.delayBuffer = new short[delaySamples];
+            this.bufferIndex = 0;
+        }
     }
 
     @Override
-    public byte[] processAudio(byte[] inputData) {
+    public synchronized byte[] processAudio(byte[] inputData) {
         byte[] outputData = new byte[inputData.length];
 
         for (int i = 0; i < inputData.length - 1; i += 2) {

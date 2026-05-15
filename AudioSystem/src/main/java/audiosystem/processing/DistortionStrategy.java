@@ -6,8 +6,8 @@ package audiosystem.processing;
  */
 public class DistortionStrategy implements AudioProcessingStrategy {
 
-    private final double gain;      // Коэффициент усиления входного сигнала
-    private final double threshold; // Порог, выше которого сигнал ограничивается
+    private volatile double gain;      // Коэффициент усиления входного сигнала
+    private volatile double threshold; // Порог, выше которого сигнал ограничивается
 
     /**
      * @param gain Усиление входного сигнала (чем выше, тем сильнее искажение). Рекомендуется от 1.0 до 10.0.
@@ -15,6 +15,14 @@ public class DistortionStrategy implements AudioProcessingStrategy {
      */
     public DistortionStrategy(double gain, double threshold) {
         this.gain = gain;
+        this.threshold = threshold;
+    }
+
+    public void setGain(double gain) {
+        this.gain = gain;
+    }
+
+    public void setThreshold(double threshold) {
         this.threshold = threshold;
     }
 

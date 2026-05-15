@@ -15,9 +15,16 @@ public class SineWaveSource implements AudioStream {
     private final AudioFormat format;
     private boolean readDone = false;
 
+    private long currentSample = 0;
+    private static final int BUFFER_SIZE = 4096;
+
     public SineWaveSource(double frequency, double durationSeconds, double amplitude) {
         this.generator = new SineWaveGenerator(frequency, durationSeconds, amplitude);
         this.format = new AudioFormat(44100, 16, 1, true, false);
+    }
+
+    public void setFrequency(double frequency) {
+        generator.setFrequency(frequency);
     }
 
     public AudioFormat getFormat() {
@@ -26,11 +33,8 @@ public class SineWaveSource implements AudioStream {
 
     @Override
     public byte[] read() throws IOException {
-        if (readDone) {
-            return new byte[0];
-        }
-        byte[] data = generator.generate();
-        readDone = true;
+        byte[] data = generator.generateBuffer(BUFFER_SIZE, currentSample);
+        currentSample += BUFFER_SIZE;
         return data;
     }
 
