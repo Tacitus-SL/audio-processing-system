@@ -1,0 +1,97 @@
+package audiosystem.config;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+/**
+ * PipelineConfig — Data Transfer Object (DTO) for saving/loading pipeline configuration.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class PipelineConfig {
+
+    // Source settings
+    private String sourceType;
+    private String sourceFilePath;
+    private double sineFrequency;
+
+    // Processors toggles
+    private boolean volumeEnabled;
+    private boolean noiseGateEnabled;
+    private boolean echoEnabled;
+    private boolean distortionEnabled;
+    private boolean reverbEnabled;
+    private boolean monoToStereoEnabled;
+
+    // Processor parameters
+    private double volumeFactor;
+    private int noiseThreshold;
+    private int echoDelay;
+    private double echoGain;
+    private double distortionGain;
+    private double distortionThreshold;
+    private double reverbRoomSize;
+    private double reverbMix;
+
+    // Sink settings
+    private String sinkType;
+    private String sinkFilePath;
+
+    public PipelineConfig() {}
+
+    // Getters and Setters
+    public String getSourceType() { return sourceType; }
+    public void setSourceType(String sourceType) { this.sourceType = sourceType; }
+
+    public String getSourceFilePath() { return sourceFilePath; }
+    public void setSourceFilePath(String sourceFilePath) { this.sourceFilePath = sourceFilePath; }
+
+    public double getSineFrequency() { return sineFrequency; }
+    public void setSineFrequency(double sineFrequency) { this.sineFrequency = sineFrequency; }
+
+    public boolean isVolumeEnabled() { return volumeEnabled; }
+    public void setVolumeEnabled(boolean volumeEnabled) { this.volumeEnabled = volumeEnabled; }
+
+    public boolean isNoiseGateEnabled() { return noiseGateEnabled; }
+    public void setNoiseGateEnabled(boolean noiseGateEnabled) { this.noiseGateEnabled = noiseGateEnabled; }
+
+    public boolean isEchoEnabled() { return echoEnabled; }
+    public void setEchoEnabled(boolean echoEnabled) { this.echoEnabled = echoEnabled; }
+
+    public boolean isDistortionEnabled() { return distortionEnabled; }
+    public void setDistortionEnabled(boolean distortionEnabled) { this.distortionEnabled = distortionEnabled; }
+
+    public boolean isReverbEnabled() { return reverbEnabled; }
+    public void setReverbEnabled(boolean reverbEnabled) { this.reverbEnabled = reverbEnabled; }
+
+    public boolean isMonoToStereoEnabled() { return monoToStereoEnabled; }
+    public void setMonoToStereoEnabled(boolean monoToStereoEnabled) { this.monoToStereoEnabled = monoToStereoEnabled; }
+
+    public double getVolumeFactor() { return volumeFactor; }
+    public void setVolumeFactor(double volumeFactor) { this.volumeFactor = volumeFactor; }
+
+    public int getNoiseThreshold() { return noiseThreshold; }
+    public void setNoiseThreshold(int noiseThreshold) { this.noiseThreshold = noiseThreshold; }
+
+    public int getEchoDelay() { return echoDelay; }
+    public void setEchoDelay(int echoDelay) { this.echoDelay = echoDelay; }
+
+    public double getEchoGain() { return echoGain; }
+    public void setEchoGain(double echoGain) { this.echoGain = echoGain; }
+
+    public double getDistortionGain() { return distortionGain; }
+    public void setDistortionGain(double distortionGain) { this.distortionGain = distortionGain; }
+
+    public double getDistortionThreshold() { return distortionThreshold; }
+    public void setDistortionThreshold(double distortionThreshold) { this.distortionThreshold = distortionThreshold; }
+
+    public double getReverbRoomSize() { return reverbRoomSize; }
+    public void setReverbRoomSize(double reverbRoomSize) { this.reverbRoomSize = reverbRoomSize; }
+
+    public double getReverbMix() { return reverbMix; }
+    public void setReverbMix(double reverbMix) { this.reverbMix = reverbMix; }
+
+    public String getSinkType() { return sinkType; }
+    public void setSinkType(String sinkType) { this.sinkType = sinkType; }
+
+    public String getSinkFilePath() { return sinkFilePath; }
+    public void setSinkFilePath(String sinkFilePath) { this.sinkFilePath = sinkFilePath; }
+}

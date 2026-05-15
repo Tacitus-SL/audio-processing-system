@@ -6,9 +6,12 @@ import audiosystem.consumer.SpeakerConsumer;
 import audiosystem.pipeline.AudioPipeline;
 import audiosystem.pipeline.Pipeline;
 import audiosystem.processing.*;
-import audiosystem.source.SineWaveGenerator;
+import audiosystem.source.MicrophoneSource;
+import audiosystem.source.SineWaveSource;
 import audiosystem.source.WAVFileReader;
 import audiosystem.util.SystemLogger;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -24,6 +27,7 @@ import javafx.stage.Stage;
 
 import javax.sound.sampled.AudioFormat;
 import java.io.File;
+import java.io.IOException;
 
 /**
  * ConfigManagerUI — JavaFX application for configuring and monitoring the audio pipeline.
@@ -50,6 +54,7 @@ public class ConfigManagerUI extends Application {
     /* ── UI elements ───────────────────────────────────────────── */
     private TextArea logArea;
     private ComboBox<String> sourceCombo;
+    private MicrophoneSource micSource; // Keep reference to close properly if needed
     private TextField sourceFilePath;
     private Slider sineFreqSlider;
     private Label sineFreqLabel;
@@ -61,9 +66,19 @@ public class ConfigManagerUI extends Application {
     private Label echoDelayLabel;
     private Slider echoGainSlider;
     private Label echoGainLabel;
+    private Slider distortionGainSlider;
+    private Label distortionGainLabel;
+    private Slider distortionThresholdSlider;
+    private Label distortionThresholdLabel;
     private CheckBox volumeCheck;
     private CheckBox noiseGateCheck;
     private CheckBox echoCheck;
+    private CheckBox distortionCheck;
+    private CheckBox reverbCheck;
+    private Slider reverbRoomSlider;
+    private Label reverbRoomLabel;
+    private Slider reverbMixSlider;
+    private Label reverbMixLabel;
     private CheckBox monoToStereoCheck;
     private ComboBox<String> sinkCombo;
     private TextField sinkFilePath;
@@ -104,7 +119,7 @@ public class ConfigManagerUI extends Application {
         root.setCenter(splitPane);
 
         /* ── Top bar ───────────────────────────────────────────── */
-        HBox topBar = buildTopBar();
+        HBox topBar = buildTopBar(primaryStage);
         root.setTop(topBar);
 
         Scene scene = new Scene(root, 1100, 750);
@@ -118,7 +133,7 @@ public class ConfigManagerUI extends Application {
     /* ================================================================
      *  TOP BAR
      * ================================================================ */
-    private HBox buildTopBar() {
+    private HBox buildTopBar(Stage stage) {
         Label title = new Label("🎵  Audio Processing System");
         title.setFont(Font.font("System", FontWeight.BOLD, 18));
         title.setTextFill(Color.web(COLOR_TEXT));
@@ -132,6 +147,12 @@ public class ConfigManagerUI extends Application {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        Button saveBtn = smallButton("Save Config");
+        saveBtn.setOnAction(e -> onSaveConfig(stage));
+
+        Button loadBtn = smallButton("Load Config");
+        loadBtn.setOnAction(e -> onLoadConfig(stage));
+
         startButton = new Button("▶  Start");
         startButton.setMinWidth(Region.USE_PREF_SIZE);
         styleButton(startButton, COLOR_GREEN, "#ffffff");
@@ -143,7 +164,7 @@ public class ConfigManagerUI extends Application {
         startButton.setOnAction(e -> onStart());
         stopButton.setOnAction(e -> onStop());
 
-        HBox bar = new HBox(16, title, spacer, statusLabel, startButton, stopButton);
+        HBox bar = new HBox(16, title, spacer, saveBtn, loadBtn, statusLabel, startButton, stopButton);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setFillHeight(true);
         bar.setPadding(new Insets(12, 20, 12, 20));
@@ -172,7 +193,7 @@ public class ConfigManagerUI extends Application {
     private VBox buildSourceSection(Stage stage) {
         VBox section = createSection("Audio Source");
 
-        sourceCombo = styledCombo("WAV File", "Sine Wave Generator");
+        sourceCombo = styledCombo("WAV File", "Sine Wave Generator", "Microphone");
         sourceCombo.setValue("Sine Wave Generator");
 
         // WAV file row
@@ -248,6 +269,42 @@ public class ConfigManagerUI extends Application {
         HBox gainRow  = sliderRow(echoGainSlider, echoGainLabel);
         VBox echoParams = new VBox(2, dimLabel("Delay"), delayRow, dimLabel("Feedback"), gainRow);
 
+        // Distortion
+        distortionCheck = styledCheckBox("Distortion");
+        distortionGainSlider = styledSlider(1, 10, 5.0);
+        distortionGainLabel = dimLabel("5.0×");
+        distortionGainSlider.valueProperty().addListener((o, ov, nv) ->
+                distortionGainLabel.setText(String.format("%.1f×", nv.doubleValue())));
+        distortionThresholdSlider = styledSlider(0.1, 1.0, 0.5);
+        distortionThresholdLabel = dimLabel("0.50");
+        distortionThresholdSlider.valueProperty().addListener((o, ov, nv) ->
+                distortionThresholdLabel.setText(String.format("%.2f", nv.doubleValue())));
+        
+        distortionGainSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
+        distortionThresholdSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
+        
+        HBox distGainRow = sliderRow(distortionGainSlider, distortionGainLabel);
+        HBox distThreshRow = sliderRow(distortionThresholdSlider, distortionThresholdLabel);
+        VBox distortionParams = new VBox(2, dimLabel("Gain (Intensity)"), distGainRow, dimLabel("Threshold (Clipping)"), distThreshRow);
+
+        // Reverb
+        reverbCheck = styledCheckBox("Reverb (Room)");
+        reverbRoomSlider = styledSlider(0, 1, 0.5);
+        reverbRoomLabel = dimLabel("0.50");
+        reverbRoomSlider.valueProperty().addListener((o, ov, nv) ->
+                reverbRoomLabel.setText(String.format("%.2f", nv.doubleValue())));
+        reverbMixSlider = styledSlider(0, 1, 0.4);
+        reverbMixLabel = dimLabel("0.40");
+        reverbMixSlider.valueProperty().addListener((o, ov, nv) ->
+                reverbMixLabel.setText(String.format("%.2f", nv.doubleValue())));
+        
+        reverbRoomSlider.disableProperty().bind(reverbCheck.selectedProperty().not());
+        reverbMixSlider.disableProperty().bind(reverbCheck.selectedProperty().not());
+        
+        HBox reverbRoomRow = sliderRow(reverbRoomSlider, reverbRoomLabel);
+        HBox reverbMixRow = sliderRow(reverbMixSlider, reverbMixLabel);
+        VBox reverbParams = new VBox(2, dimLabel("Room Size"), reverbRoomRow, dimLabel("Mix (Dry/Wet)"), reverbMixRow);
+
         // Mono to Stereo
         monoToStereoCheck = styledCheckBox("Mono → Stereo");
 
@@ -257,6 +314,10 @@ public class ConfigManagerUI extends Application {
                 noiseGateCheck, gateRow,
                 separator(),
                 echoCheck, echoParams,
+                separator(),
+                reverbCheck, reverbParams,
+                separator(),
+                distortionCheck, distortionParams,
                 separator(),
                 monoToStereoCheck
         );
@@ -372,27 +433,23 @@ public class ConfigManagerUI extends Application {
         waveformView.setChannel(outputChannel);
 
         AudioPipeline.Builder builder = AudioPipeline.builder();
+        AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
+        builder.format(format);
 
         // ── Source ────────────────────────────────────────────
         if ("WAV File".equals(sourceCombo.getValue())) {
             File f = new File(sourceFilePath.getText());
             if (!f.exists()) throw new Exception("Source file not found: " + f.getPath());
-            WAVFileReader reader = new WAVFileReader(f, inputChannel);
-            builder.source(() -> {
-                try { reader.readAndSend(); }
-                catch (Exception e) { SystemLogger.logError("Source read error", e); }
-            });
+            WAVFileReader reader = new WAVFileReader(f);
+            builder.source(reader);
+            builder.format(reader.getFormat());
+        } else if ("Microphone".equals(sourceCombo.getValue())) {
+            MicrophoneSource source = new MicrophoneSource(format);
+            builder.source(source);
         } else {
             double freq = sineFreqSlider.getValue();
-            SineWaveGenerator gen = new SineWaveGenerator(freq, 10.0, 0.5);
-            builder.source(() -> {
-                try {
-                    AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
-                    inputChannel.addSubchannelData("format", format);
-                    inputChannel.addAudioData(gen.generate());
-                    inputChannel.addAudioData(new byte[0]);
-                } catch (Exception e) { SystemLogger.logError("Source generation error", e); }
-            });
+            SineWaveSource source = new SineWaveSource(freq, 10.0, 0.5);
+            builder.source(source);
         }
 
         builder.channel(inputChannel);
@@ -402,6 +459,8 @@ public class ConfigManagerUI extends Application {
         if (volumeCheck.isSelected())       chain.add(new VolumeControlStrategy(volumeSlider.getValue()));
         if (noiseGateCheck.isSelected())     chain.add(new NoiseGateStrategy((int) noiseThresholdSlider.getValue()));
         if (echoCheck.isSelected())          chain.add(new EchoStrategy((int) echoDelaySlider.getValue(), echoGainSlider.getValue(), 44100));
+        if (reverbCheck.isSelected())        chain.add(new ReverbStrategy(reverbRoomSlider.getValue(), reverbMixSlider.getValue(), 44100));
+        if (distortionCheck.isSelected())    chain.add(new DistortionStrategy(distortionGainSlider.getValue(), distortionThresholdSlider.getValue()));
         if (monoToStereoCheck.isSelected())  chain.add(new MonoToStereoStrategy());
 
         builder.processor(chain);
@@ -409,18 +468,12 @@ public class ConfigManagerUI extends Application {
 
         // ── Sink ─────────────────────────────────────────────
         if ("Speakers".equals(sinkCombo.getValue())) {
-            SpeakerConsumer speaker = new SpeakerConsumer(outputChannel);
-            builder.sink(() -> {
-                try { speaker.receiveAndPlay(); }
-                catch (Exception e) { SystemLogger.logError("Playback error", e); }
-            });
+            SpeakerConsumer speaker = new SpeakerConsumer(format);
+            builder.sink(speaker);
         } else {
             File f = new File(sinkFilePath.getText());
-            FileWriterConsumer writer = new FileWriterConsumer(f, outputChannel);
-            builder.sink(() -> {
-                try { writer.receiveAndWrite(); }
-                catch (Exception e) { SystemLogger.logError("File write error", e); }
-            });
+            FileWriterConsumer writer = new FileWriterConsumer(f, format);
+            builder.sink(writer);
         }
 
         activePipeline = builder.build();
@@ -433,6 +486,110 @@ public class ConfigManagerUI extends Application {
             activePipeline.stop();
             SystemLogger.logInfo("Pipeline stopped.");
         }
+    }
+
+    /* ================================================================
+     *  SERIALIZATION
+     * ================================================================ */
+    private void onSaveConfig(Stage stage) {
+        PipelineConfig config = extractConfigFromUI();
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Save Configuration");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON Files", "*.json"));
+        fc.setInitialFileName("audio_config.json");
+        File file = fc.showSaveDialog(stage);
+
+        if (file != null) {
+            try {
+                ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+                mapper.writeValue(file, config);
+                SystemLogger.logInfo("Configuration saved to: " + file.getName());
+            } catch (IOException e) {
+                SystemLogger.logError("Failed to save config", e);
+            }
+        }
+    }
+
+    private void onLoadConfig(Stage stage) {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Load Configuration");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON Files", "*.json"));
+        File file = fc.showOpenDialog(stage);
+
+        if (file != null) {
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                PipelineConfig config = mapper.readValue(file, PipelineConfig.class);
+                applyConfigToUI(config);
+                SystemLogger.logInfo("Configuration loaded from: " + file.getName());
+            } catch (IOException e) {
+                SystemLogger.logError("Failed to load config", e);
+            }
+        }
+    }
+
+    private PipelineConfig extractConfigFromUI() {
+        PipelineConfig config = new PipelineConfig();
+        config.setSourceType(sourceCombo.getValue());
+        config.setSourceFilePath(sourceFilePath.getText());
+        config.setSineFrequency(sineFreqSlider.getValue());
+
+        config.setVolumeEnabled(volumeCheck.isSelected());
+        config.setVolumeFactor(volumeSlider.getValue());
+
+        config.setNoiseGateEnabled(noiseGateCheck.isSelected());
+        config.setNoiseThreshold((int) noiseThresholdSlider.getValue());
+
+        config.setEchoEnabled(echoCheck.isSelected());
+        config.setEchoDelay((int) echoDelaySlider.getValue());
+        config.setEchoGain(echoGainSlider.getValue());
+
+        config.setDistortionEnabled(distortionCheck.isSelected());
+        config.setDistortionGain(distortionGainSlider.getValue());
+        config.setDistortionThreshold(distortionThresholdSlider.getValue());
+
+        config.setReverbEnabled(reverbCheck.isSelected());
+        config.setReverbRoomSize(reverbRoomSlider.getValue());
+        config.setReverbMix(reverbMixSlider.getValue());
+
+        config.setMonoToStereoEnabled(monoToStereoCheck.isSelected());
+
+        config.setSinkType(sinkCombo.getValue());
+        config.setSinkFilePath(sinkFilePath.getText());
+
+        return config;
+    }
+
+    private void applyConfigToUI(PipelineConfig config) {
+        if (config.getSourceType() != null) sourceCombo.setValue(config.getSourceType());
+        if (config.getSourceFilePath() != null) sourceFilePath.setText(config.getSourceFilePath());
+        sineFreqSlider.setValue(config.getSineFrequency());
+
+        volumeCheck.setSelected(config.isVolumeEnabled());
+        volumeSlider.setValue(config.getVolumeFactor());
+
+        noiseGateCheck.setSelected(config.isNoiseGateEnabled());
+        noiseThresholdSlider.setValue(config.getNoiseThreshold());
+
+        echoCheck.setSelected(config.isEchoEnabled());
+        echoDelaySlider.setValue(config.getEchoDelay());
+        echoGainSlider.setValue(config.getEchoGain());
+
+        distortionCheck.setSelected(config.isDistortionEnabled());
+        distortionGainSlider.setValue(config.getDistortionGain());
+        distortionThresholdSlider.setValue(config.getDistortionThreshold());
+
+        reverbCheck.setSelected(config.isReverbEnabled());
+        reverbRoomSlider.setValue(config.getReverbRoomSize());
+        reverbMixSlider.setValue(config.getReverbMix());
+
+        monoToStereoCheck.setSelected(config.isMonoToStereoEnabled());
+
+        if (config.getSinkType() != null) sinkCombo.setValue(config.getSinkType());
+        if (config.getSinkFilePath() != null) sinkFilePath.setText(config.getSinkFilePath());
+
+        updateSourceVisibility();
+        updateSinkVisibility();
     }
 
     /* ================================================================

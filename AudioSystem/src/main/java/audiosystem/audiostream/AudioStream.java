@@ -1,5 +1,5 @@
 package audiosystem.audiostream;
-
+import java.io.Closeable;
 import java.io.IOException;
 
 /**
@@ -10,7 +10,7 @@ import java.io.IOException;
  * various input and output sources while maintaining a consistent interface for reading, writing,
  * and closing the stream.
  */
-public interface AudioStream {
+public interface AudioStream extends Closeable {
 
     /**
      * Reads data from the audio stream.
@@ -20,6 +20,7 @@ public interface AudioStream {
      *
      * @return byte[] The audio data read from the stream. The size of the array depends on the
      *                implementation and the amount of data available to read.
+     *                Returns an empty array (length 0) if the end of the stream is reached.
      * @throws IOException If an input or output exception occurred.
      */
     byte[] read() throws IOException;
@@ -43,5 +44,6 @@ public interface AudioStream {
      *
      * @throws IOException If an input or output exception occurred during stream closure.
      */
+    @Override
     void close() throws IOException;
 }

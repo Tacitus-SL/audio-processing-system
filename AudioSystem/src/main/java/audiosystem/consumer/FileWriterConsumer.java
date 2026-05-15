@@ -1,6 +1,6 @@
 package audiosystem.consumer;
 
-import audiosystem.channel.Channel;
+import audiosystem.audiostream.AudioStream;
 import audiosystem.util.WAVUtils;
 
 import javax.sound.sampled.AudioFormat;
@@ -10,41 +10,36 @@ import java.io.IOException;
 
 /**
  * FileWriterConsumer
- * Writes audio data received from a Channel to a file.
+ * Writes audio data received from a Channel to a file and implements AudioStream interface.
  */
-public class FileWriterConsumer {
+public class FileWriterConsumer implements AudioStream {
 
     private final File file;
-    private final Channel channel;
+    private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+    private final AudioFormat format;
 
-    public FileWriterConsumer(File file, Channel channel) {
+    public FileWriterConsumer(File file, AudioFormat format) {
         this.file = file;
-        this.channel = channel;
+        this.format = format;
     }
 
-    public void receiveAndWrite() throws IOException, InterruptedException {
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+    @Override
+    public byte[] read() throws IOException {
+        throw new UnsupportedOperationException("FileWriterConsumer does not support reading.");
+    }
 
-        System.out.println("[FileWriterConsumer] Ожидаю метаданные формата...");
-        AudioFormat format = (AudioFormat) channel.takeSubchannelData("format");
-        
+    @Override
+    public void write(byte[] data) throws IOException {
+        if (data.length > 0) {
+            buffer.write(data);
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
         int sampleRate = (int) format.getSampleRate();
         int channels = format.getChannels();
         int bitDepth = format.getSampleSizeInBits();
-
-        System.out.println("[FileWriterConsumer] Формат получен: " + sampleRate + "Hz, " + channels + "ch, " + bitDepth + "bit");
-        System.out.println("[FileWriterConsumer] Ожидаю данные из канала...");
-
-        while (true) {
-            byte[] data = channel.takeAudioData();
-
-            if (data.length == 0) {
-                System.out.println("[FileWriterConsumer] Получен сигнал окончания. Сохраняю файл...");
-                break;
-            }
-
-            buffer.write(data);
-        }
 
         WAVUtils.writeWAV(file, buffer.toByteArray(), sampleRate, channels, bitDepth);
         System.out.println("[FileWriterConsumer] Файл успешно сохранен: " + file.getAbsolutePath());

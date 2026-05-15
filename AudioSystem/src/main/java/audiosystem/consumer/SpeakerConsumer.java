@@ -1,48 +1,46 @@
 package audiosystem.consumer;
 
-import audiosystem.channel.Channel;
+import audiosystem.audiostream.AudioStream;
 
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.DataLine;
-import javax.sound.sampled.SourceDataLine;
+import javax.sound.sampled.*;
+import java.io.IOException;
 
-public class SpeakerConsumer {
+/**
+ * SpeakerConsumer
+ * Plays audio data using the system speaker and implements AudioStream interface.
+ */
+public class SpeakerConsumer implements AudioStream {
 
-    private final Channel channel;
+    private SourceDataLine speakers;
+    private final AudioFormat format;
 
-    public SpeakerConsumer(Channel channel) {
-        this.channel = channel;
+    public SpeakerConsumer(AudioFormat format) throws LineUnavailableException {
+        this.format = format;
+        DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
+        this.speakers = (SourceDataLine) AudioSystem.getLine(info);
+        this.speakers.open(format);
+        this.speakers.start();
     }
 
-    public void receiveAndPlay() {
-        System.out.println("[SpeakerConsumer] Ожидаю метаданные формата...");
-        
-        try {
-            AudioFormat format = (AudioFormat) channel.takeSubchannelData("format");
-            System.out.println("[SpeakerConsumer] Формат получен: " + format);
-            
-            DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
-            try (SourceDataLine speakers = (SourceDataLine) AudioSystem.getLine(info)) {
-                speakers.open(format);
-                speakers.start();
+    @Override
+    public byte[] read() throws IOException {
+        throw new UnsupportedOperationException("SpeakerConsumer does not support reading.");
+    }
 
-                System.out.println("[SpeakerConsumer] Воспроизведение запущено.");
+    @Override
+    public void write(byte[] data) throws IOException {
+        if (speakers != null && data.length > 0) {
+            speakers.write(data, 0, data.length);
+        }
+    }
 
-                while (true) {
-                    byte[] data = channel.takeAudioData();
-
-                    if (data.length == 0) {
-                        break;
-                    }
-
-                    speakers.write(data, 0, data.length);
-                }
-
-                System.out.println("[SpeakerConsumer] Воспроизведение окончено.");
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
+    @Override
+    public void close() throws IOException {
+        if (speakers != null) {
+            speakers.drain();
+            speakers.stop();
+            speakers.close();
+            speakers = null;
         }
     }
 }

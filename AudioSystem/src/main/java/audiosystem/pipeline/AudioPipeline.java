@@ -1,10 +1,12 @@
 package audiosystem.pipeline;
 
+import audiosystem.audiostream.AudioStream;
 import audiosystem.channel.Channel;
 import audiosystem.processing.AudioProcessingStrategy;
 import audiosystem.util.SystemLogger;
 
 import javax.sound.sampled.AudioFormat;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -17,10 +19,11 @@ import java.util.concurrent.TimeUnit;
  */
 public class AudioPipeline implements Pipeline {
 
-    private final List<Runnable> sourceRunnables;
-    private final List<Runnable> sinkRunnables;
+    private final List<AudioStream> sources;
+    private final List<AudioStream> sinks;
     private final List<Channel> channels;
     private final List<AudioProcessingStrategy> processors;
+    private final AudioFormat format;
 
     private volatile boolean running = false;
 
@@ -28,10 +31,11 @@ public class AudioPipeline implements Pipeline {
     private ExecutorService executor;
 
     private AudioPipeline(Builder builder) {
-        this.sourceRunnables = List.copyOf(builder.sourceRunnables);
-        this.sinkRunnables = List.copyOf(builder.sinkRunnables);
+        this.sources = List.copyOf(builder.sources);
+        this.sinks = List.copyOf(builder.sinks);
         this.channels = List.copyOf(builder.channels);
         this.processors = List.copyOf(builder.processors);
+        this.format = builder.format;
     }
 
     public static Builder builder() {
@@ -45,20 +49,34 @@ public class AudioPipeline implements Pipeline {
         }
         running = true;
         SystemLogger.logInfo("Pipeline started with "
-                + sourceRunnables.size() + " source(s), "
+                + sources.size() + " source(s), "
                 + processors.size() + " processor(s), "
-                + sinkRunnables.size() + " sink(s)");
+                + sinks.size() + " sink(s)");
 
         // Считаем нужное количество потоков: источники + приемники + 1 поток для процессора (если есть эффекты)
-        int threadCount = sourceRunnables.size() + sinkRunnables.size() + (!processors.isEmpty() ? 1 : 0);
+        int threadCount = sources.size() + sinks.size() + (!processors.isEmpty() ? 1 : 0);
         executor = Executors.newFixedThreadPool(Math.max(1, threadCount));
 
-        // 1. Запускаем всех потребителей (Sinks), чтобы они начали ждать данные из трубы
-        for (Runnable sink : sinkRunnables) {
+        // Передаем формат через первый канал
+        if (!channels.isEmpty() && format != null) {
+            try {
+                channels.get(0).addSubchannelData("format", format);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        // 1. Запускаем всех потребителей (Sinks)
+        for (AudioStream sink : sinks) {
             executor.submit(() -> {
-                try {
-                    sink.run();
-                } catch (Exception e) {
+                Channel inChannel = channels.get(channels.size() - 1);
+                try (sink) {
+                    while (running && !Thread.currentThread().isInterrupted()) {
+                        byte[] data = inChannel.takeAudioData();
+                        if (data.length == 0) break;
+                        sink.write(data);
+                    }
+                } catch (IOException | InterruptedException e) {
                     SystemLogger.logError("Sink failed", e);
                 }
             });
@@ -72,8 +90,8 @@ public class AudioPipeline implements Pipeline {
 
                 try {
                     // Пересылаем метаданные формата
-                    AudioFormat format = (AudioFormat) inChannel.takeSubchannelData("format");
-                    outChannel.addSubchannelData("format", format);
+                    AudioFormat fmt = (AudioFormat) inChannel.takeSubchannelData("format");
+                    outChannel.addSubchannelData("format", fmt);
 
                     while (running && !Thread.currentThread().isInterrupted()) {
                         byte[] data = inChannel.takeAudioData();
@@ -94,7 +112,7 @@ public class AudioPipeline implements Pipeline {
                         outChannel.addAudioData(processedData);
                     }
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt(); // Восстанавливаем флаг прерывания
+                    Thread.currentThread().interrupt();
                     SystemLogger.logInfo("Processor thread was interrupted.");
                 } catch (Exception e) {
                     SystemLogger.logError("Processor chain failed", e);
@@ -102,12 +120,20 @@ public class AudioPipeline implements Pipeline {
             });
         }
 
-        // 3. Запускаем источники (Sources), чтобы они начали генерировать/читать данные
-        for (Runnable source : sourceRunnables) {
+        // 3. Запускаем источники (Sources)
+        for (AudioStream source : sources) {
             executor.submit(() -> {
-                try {
-                    source.run();
-                } catch (Exception e) {
+                Channel outChannel = channels.get(0);
+                try (source) {
+                    while (running && !Thread.currentThread().isInterrupted()) {
+                        byte[] data = source.read();
+                        if (data.length == 0) {
+                            outChannel.addAudioData(new byte[0]);
+                            break;
+                        }
+                        outChannel.addAudioData(data);
+                    }
+                } catch (IOException | InterruptedException e) {
                     SystemLogger.logError("Source failed", e);
                 }
             });
@@ -122,10 +148,8 @@ public class AudioPipeline implements Pipeline {
         SystemLogger.logInfo("Pipeline stopping...");
 
         if (executor != null && !executor.isShutdown()) {
-            // Посылаем сигнал прерывания (interrupt) всем потокам, чтобы они вышли из блокировок (take/put)
             executor.shutdownNow();
             try {
-                // Ждем максимум 2 секунды до полного завершения потоков
                 if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
                     SystemLogger.logInfo("Warning: Some threads did not terminate gracefully.");
                 }
@@ -146,15 +170,21 @@ public class AudioPipeline implements Pipeline {
     // ====================================================================
 
     public static class Builder {
-        private final List<Runnable> sourceRunnables = new ArrayList<>();
-        private final List<Runnable> sinkRunnables = new ArrayList<>();
+        private final List<AudioStream> sources = new ArrayList<>();
+        private final List<AudioStream> sinks = new ArrayList<>();
         private final List<Channel> channels = new ArrayList<>();
         private final List<AudioProcessingStrategy> processors = new ArrayList<>();
+        private AudioFormat format;
 
         private Builder() {}
 
-        public Builder source(Runnable sourceRunnable) {
-            sourceRunnables.add(sourceRunnable);
+        public Builder source(AudioStream source) {
+            sources.add(source);
+            return this;
+        }
+
+        public Builder format(AudioFormat format) {
+            this.format = format;
             return this;
         }
 
@@ -168,19 +198,18 @@ public class AudioPipeline implements Pipeline {
             return this;
         }
 
-        public Builder sink(Runnable sinkRunnable) {
-            sinkRunnables.add(sinkRunnable);
+        public Builder sink(AudioStream sink) {
+            sinks.add(sink);
             return this;
         }
 
         public AudioPipeline build() {
-            if (sourceRunnables.isEmpty()) {
+            if (sources.isEmpty()) {
                 throw new IllegalStateException("Pipeline must have at least one source");
             }
-            if (sinkRunnables.isEmpty()) {
+            if (sinks.isEmpty()) {
                 throw new IllegalStateException("Pipeline must have at least one sink");
             }
-            // Проверка логики конвейера: если есть эффекты, нужно минимум 2 трубы (до эффекта и после)
             if (!processors.isEmpty() && channels.size() < 2) {
                 throw new IllegalStateException("Pipeline with processors must have at least an input and an output channel (2 channels)");
             }
