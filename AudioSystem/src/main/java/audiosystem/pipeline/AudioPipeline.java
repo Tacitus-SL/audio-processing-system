@@ -13,10 +13,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/**
- * AudioPipeline — Builder-pattern implementation for composing audio pipelines.
- * Управляет запуском, остановкой и потоками всех компонентов системы.
- */
 public class AudioPipeline implements Pipeline {
 
     private final List<AudioStream> sources;
@@ -27,7 +23,6 @@ public class AudioPipeline implements Pipeline {
 
     private volatile boolean running = false;
 
-    // Пул потоков для параллельной работы компонентов
     private ExecutorService executor;
 
     private AudioPipeline(Builder builder) {
@@ -53,11 +48,9 @@ public class AudioPipeline implements Pipeline {
                 + processors.size() + " processor(s), "
                 + sinks.size() + " sink(s)");
 
-        // Считаем нужное количество потоков: источники + приемники + 1 поток для процессора (если есть эффекты)
         int threadCount = sources.size() + sinks.size() + (!processors.isEmpty() ? 1 : 0);
         executor = Executors.newFixedThreadPool(Math.max(1, threadCount));
 
-        // Передаем формат через первый канал
         if (!channels.isEmpty() && format != null) {
             try {
                 channels.get(0).addSubchannelData("format", format);
@@ -66,7 +59,6 @@ public class AudioPipeline implements Pipeline {
             }
         }
 
-        // 1. Запускаем всех потребителей (Sinks)
         for (AudioStream sink : sinks) {
             executor.submit(() -> {
                 Channel inChannel = channels.get(channels.size() - 1);
@@ -82,33 +74,28 @@ public class AudioPipeline implements Pipeline {
             });
         }
 
-        // 2. Если есть процессоры (эффекты) и как минимум 2 трубы, запускаем поток-обработчик
         if (!processors.isEmpty() && channels.size() >= 2) {
             executor.submit(() -> {
-                Channel inChannel = channels.get(0); // Берем из первого канала
-                Channel outChannel = channels.get(channels.size() - 1); // Кладем в последний канал
+                Channel inChannel = channels.get(0);
+                Channel outChannel = channels.get(channels.size() - 1);
 
                 try {
-                    // Пересылаем метаданные формата
                     AudioFormat fmt = (AudioFormat) inChannel.takeSubchannelData("format");
                     outChannel.addSubchannelData("format", fmt);
 
                     while (running && !Thread.currentThread().isInterrupted()) {
                         byte[] data = inChannel.takeAudioData();
 
-                        // Паттерн "Ядовитая таблетка" (конец потока)
                         if (data.length == 0) {
-                            outChannel.addAudioData(new byte[0]); // Передаем сигнал конца дальше
+                            outChannel.addAudioData(new byte[0]);
                             break;
                         }
 
-                        // Прогоняем звук через все добавленные эффекты
                         byte[] processedData = data;
                         for (AudioProcessingStrategy processor : processors) {
                             processedData = processor.processAudio(processedData);
                         }
 
-                        // Отправляем готовый звук дальше по конвейеру
                         outChannel.addAudioData(processedData);
                     }
                 } catch (InterruptedException e) {
@@ -120,7 +107,6 @@ public class AudioPipeline implements Pipeline {
             });
         }
 
-        // 3. Запускаем источники (Sources)
         for (AudioStream source : sources) {
             executor.submit(() -> {
                 Channel outChannel = channels.get(0);
@@ -164,10 +150,6 @@ public class AudioPipeline implements Pipeline {
     public boolean isRunning() {
         return running;
     }
-
-    // ====================================================================
-    // Builder
-    // ====================================================================
 
     public static class Builder {
         private final List<AudioStream> sources = new ArrayList<>();

@@ -13,10 +13,6 @@ import javafx.scene.paint.Stop;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/**
- * AudioWaveformView — Canvas-based component for real-time waveform visualization.
- * Acts as a DataPin to tap into the audio channel data without consuming it.
- */
 public class AudioWaveformView extends Canvas implements DataPin {
 
     private static final Color COLOR_BG        = Color.web("#0d0d1a");
@@ -32,7 +28,7 @@ public class AudioWaveformView extends Canvas implements DataPin {
     private final Object lock = new Object();
     private final AnimationTimer timer;
     private long lastDrawTime = 0;
-    private static final long MIN_FRAME_INTERVAL = 16_666_667L; // ~60 FPS cap
+    private static final long MIN_FRAME_INTERVAL = 16_666_667L;
 
     public AudioWaveformView(double width, double height, ObservableChannel channel) {
         super(width, height);
@@ -100,11 +96,9 @@ public class AudioWaveformView extends Canvas implements DataPin {
 
         double centerY = h / 2.0;
 
-        // Background
         gc.setFill(COLOR_BG);
         gc.fillRect(0, 0, w, h);
 
-        // Grid lines (horizontal)
         gc.setStroke(COLOR_GRID);
         gc.setLineWidth(0.5);
         int hLines = 6;
@@ -113,19 +107,16 @@ public class AudioWaveformView extends Canvas implements DataPin {
             gc.strokeLine(0, y, w, y);
         }
 
-        // Grid lines (vertical)
         int vLines = 10;
         for (int i = 1; i < vLines; i++) {
             double x = w * i / vLines;
             gc.strokeLine(x, 0, x, h);
         }
 
-        // Center line
         gc.setStroke(COLOR_CENTER);
         gc.setLineWidth(1.0);
         gc.strokeLine(0, centerY, w, centerY);
 
-        // Amplitude labels
         gc.setFill(COLOR_LABEL);
         gc.setFont(javafx.scene.text.Font.font("Monospace", 9));
         gc.fillText("+1.0", 4, 12);
@@ -138,7 +129,6 @@ public class AudioWaveformView extends Canvas implements DataPin {
         }
 
         if (data == null || data.length < 4) {
-            // Idle: flat line with label
             gc.setStroke(COLOR_IDLE_LINE);
             gc.setLineWidth(1.5);
             gc.setLineDashes(8, 4);
@@ -152,17 +142,14 @@ public class AudioWaveformView extends Canvas implements DataPin {
             return;
         }
 
-        // Convert to 16-bit PCM samples
         int numSamples = data.length / 2;
         short[] samples = new short[numSamples];
         ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
 
-        // Downsample for performance if too many samples
         int step = Math.max(1, numSamples / (int) w);
         int drawSamples = numSamples / step;
         if (drawSamples < 2) return;
 
-        // Waveform gradient
         LinearGradient gradient = new LinearGradient(
                 0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
                 new Stop(0.0, COLOR_WAVE_TOP),
@@ -186,7 +173,6 @@ public class AudioWaveformView extends Canvas implements DataPin {
         }
         gc.stroke();
 
-        // Filled area under waveform (subtle glow)
         gc.setGlobalAlpha(0.08);
         gc.setFill(COLOR_WAVE_TOP);
         gc.beginPath();

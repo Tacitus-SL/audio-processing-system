@@ -2,18 +2,11 @@ package audiosystem.config;
 
 import audiosystem.channel.Channel;
 import audiosystem.channel.ObservableChannel;
-import audiosystem.processing.AudioProcessingContext;
-import audiosystem.processing.VolumeControlStrategy;
+import audiosystem.processing.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Spring configuration for the Audio Processing System.
- *
- * <p>Defines beans for core components. Students should extend this
- * with their own beans (sources, sinks, processors, pipelines).</p>
- */
 @Configuration
 public class AudioSystemConfig {
 
@@ -42,17 +35,53 @@ public class AudioSystemConfig {
     @Bean
     public AudioProcessingContext defaultProcessingContext() {
         AudioProcessingContext context = new AudioProcessingContext();
-        context.setStrategy(new VolumeControlStrategy(1.0)); // unity = pass-through
+        context.setStrategy(new VolumeControlStrategy(1.0));
         return context;
     }
 
-    // TODO: Students should add beans for their sources, sinks, and processors.
-    // Example:
-    //
-    // @Bean
-    // public ProcessorChain mainProcessorChain() {
-    //     return new ProcessorChain()
-    //         .add(new NoiseGateStrategy(500))
-    //         .add(new VolumeControlStrategy(1.2));
-    // }
+    @Bean
+    public NoiseGateStrategy noiseGateStrategy() {
+        return new NoiseGateStrategy(500);
+    }
+
+    @Bean
+    public VolumeControlStrategy volumeControlStrategy() {
+        return new VolumeControlStrategy(1.2);
+    }
+
+    @Bean
+    public EchoStrategy echoStrategy() {
+        return new EchoStrategy(300, 0.5, sampleRate);
+    }
+
+    @Bean
+    public DistortionStrategy distortionStrategy() {
+        return new DistortionStrategy(2.0, 0.8, false);
+    }
+
+    @Bean
+    public GainStrategy gainStrategy() {
+        return new GainStrategy(1.5);
+    }
+
+    @Bean
+    public ReverbStrategy reverbStrategy() {
+        return new ReverbStrategy(0.5, 0.5, sampleRate);
+    }
+
+    @Bean
+    public MonoToStereoStrategy monoToStereoStrategy() {
+        return new MonoToStereoStrategy();
+    }
+
+    @Bean
+    public ProcessorChain defaultProcessorChain(
+            NoiseGateStrategy noiseGate,
+            VolumeControlStrategy volumeControl,
+            EchoStrategy echo) {
+        return new ProcessorChain()
+                .add(noiseGate)
+                .add(volumeControl)
+                .add(echo);
+    }
 }

@@ -1,16 +1,9 @@
 package audiosystem.processing;
 
-/**
- * Noise Gate: зануляет сэмплы, амплитуда которых ниже заданного порога.
- */
 public class NoiseGateStrategy implements AudioProcessingStrategy {
 
     private volatile int threshold;
 
-    /**
-     * @param threshold Порог громкости (от 0 до 32767).
-     *                  Например, 500 уберет тихое фоновое шипение.
-     */
     public NoiseGateStrategy(int threshold) {
         setThreshold(threshold);
     }

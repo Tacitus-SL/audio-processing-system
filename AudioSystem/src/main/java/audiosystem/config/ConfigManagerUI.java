@@ -29,12 +29,8 @@ import javax.sound.sampled.AudioFormat;
 import java.io.File;
 import java.io.IOException;
 
-/**
- * ConfigManagerUI — JavaFX application for configuring and monitoring the audio pipeline.
- */
 public class ConfigManagerUI extends Application {
 
-    /* ── Style constants ───────────────────────────────────────── */
     private static final String COLOR_BG          = "#1e1e2e";
     private static final String COLOR_PANEL       = "#2a2a3d";
     private static final String COLOR_ACCENT      = "#7c3aed";
@@ -45,25 +41,27 @@ public class ConfigManagerUI extends Application {
     private static final String COLOR_TEXT_DIM    = "#94a3b8";
     private static final String COLOR_BORDER      = "#3f3f5c";
 
-    /* ── Pipeline state ────────────────────────────────────────── */
     private Pipeline activePipeline;
     private ObservableChannel inputChannel;
     private ObservableChannel outputChannel;
     private AudioWaveformView waveformView;
     private SineWaveSource activeSineSource;
+    private GainStrategy activeGainStrategy;
     private VolumeControlStrategy activeVolumeStrategy;
     private NoiseGateStrategy activeNoiseGateStrategy;
     private EchoStrategy activeEchoStrategy;
     private DistortionStrategy activeDistortionStrategy;
     private ReverbStrategy activeReverbStrategy;
 
-    /* ── UI elements ───────────────────────────────────────────── */
     private TextArea logArea;
     private ComboBox<String> sourceCombo;
-    private MicrophoneSource micSource; // Keep reference to close properly if needed
+    private MicrophoneSource micSource;
     private TextField sourceFilePath;
     private Slider sineFreqSlider;
     private Label sineFreqLabel;
+    private Slider gainSlider;
+    private Label gainLabel;
+    private CheckBox gainCheck;
     private Slider volumeSlider;
     private Label volumeLabel;
     private Slider noiseThresholdSlider;
@@ -80,6 +78,7 @@ public class ConfigManagerUI extends Application {
     private CheckBox noiseGateCheck;
     private CheckBox echoCheck;
     private CheckBox distortionCheck;
+    private CheckBox distortionSoftCheck;
     private CheckBox reverbCheck;
     private Slider reverbRoomSlider;
     private Label reverbRoomLabel;
@@ -103,7 +102,6 @@ public class ConfigManagerUI extends Application {
         BorderPane root = new BorderPane();
         root.setStyle("-fx-background-color: " + COLOR_BG + ";");
 
-        /* ── Left panel: configuration ─────────────────────────── */
         VBox configPanel = buildConfigPanel(primaryStage);
         ScrollPane configScroll = new ScrollPane(configPanel);
         configScroll.setFitToWidth(true);
@@ -112,10 +110,8 @@ public class ConfigManagerUI extends Application {
         configScroll.setPrefWidth(520);
         configScroll.setMinWidth(460);
 
-        /* ── Right panel: visualization + logs ─────────────────── */
         VBox rightPanel = buildRightPanel();
 
-        /* ── Main split ────────────────────────────────────────── */
         SplitPane splitPane = new SplitPane(configScroll, rightPanel);
         splitPane.setDividerPositions(0.40);
         splitPane.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-padding: 0;");
@@ -124,7 +120,6 @@ public class ConfigManagerUI extends Application {
 
         root.setCenter(splitPane);
 
-        /* ── Top bar ───────────────────────────────────────────── */
         HBox topBar = buildTopBar(primaryStage);
         root.setTop(topBar);
 
@@ -136,9 +131,6 @@ public class ConfigManagerUI extends Application {
         primaryStage.show();
     }
 
-    /* ================================================================
-     *  TOP BAR
-     * ================================================================ */
     private HBox buildTopBar(Stage stage) {
         Label title = new Label("Audio Processing System");
         title.setFont(Font.font("Arial", FontWeight.BOLD, 30));
@@ -179,9 +171,6 @@ public class ConfigManagerUI extends Application {
         return bar;
     }
 
-    /* ================================================================
-     *  LEFT CONFIG PANEL
-     * ================================================================ */
     private VBox buildConfigPanel(Stage stage) {
         VBox panel = new VBox(16);
         panel.setPadding(new Insets(16));
@@ -196,14 +185,12 @@ public class ConfigManagerUI extends Application {
         return panel;
     }
 
-    /* ── Source section ─────────────────────────────────────── */
     private VBox buildSourceSection(Stage stage) {
         VBox section = createSection("Audio Source");
 
         sourceCombo = styledCombo("WAV File", "Sine Wave Generator", "Microphone");
         sourceCombo.setValue("Sine Wave Generator");
 
-        // WAV file row
         sourceFilePath = styledTextField("Select WAV file…");
         Button browseBtn = smallButton("Browse");
         browseBtn.setOnAction(e -> {
@@ -216,7 +203,6 @@ public class ConfigManagerUI extends Application {
         fileSourceBox.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(sourceFilePath, Priority.ALWAYS);
 
-        // Sine params
         sineFreqSlider = styledSlider(100, 2000, 440);
         sineFreqLabel = dimLabel("440 Hz");
         sineFreqSlider.valueProperty().addListener((o, ov, nv) -> {
@@ -244,11 +230,26 @@ public class ConfigManagerUI extends Application {
         sineParamsBox.setManaged(isSine);
     }
 
-    /* ── Processor section ─────────────────────────────────── */
     private VBox buildProcessorSection() {
         VBox section = createSection("Processors");
 
-        // Volume
+        gainCheck = styledCheckBox("Gain (Input Pre-amp)");
+        gainCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeGainStrategy != null) {
+                activeGainStrategy.setGain(nv ? gainSlider.getValue() : 1.0);
+            }
+        });
+        gainSlider = styledSlider(0.1, 5, 1.0);
+        gainLabel = dimLabel("1.0×");
+        gainSlider.valueProperty().addListener((o, ov, nv) -> {
+            gainLabel.setText(String.format("%.1f×", nv.doubleValue()));
+            if (activeGainStrategy != null && gainCheck.isSelected()) {
+                activeGainStrategy.setGain(nv.doubleValue());
+            }
+        });
+        gainSlider.disableProperty().bind(gainCheck.selectedProperty().not());
+        HBox gainRow = sliderRow(gainSlider, gainLabel);
+
         volumeCheck = styledCheckBox("Volume Control");
         volumeCheck.selectedProperty().addListener((o, ov, nv) -> {
             if (activeVolumeStrategy != null) {
@@ -259,14 +260,13 @@ public class ConfigManagerUI extends Application {
         volumeLabel = dimLabel("1.0×");
         volumeSlider.valueProperty().addListener((o, ov, nv) -> {
                 volumeLabel.setText(String.format("%.1f×", nv.doubleValue()));
-                if (activeVolumeStrategy != null) {
+                if (activeVolumeStrategy != null && volumeCheck.isSelected()) {
                     activeVolumeStrategy.setVolumeFactor(nv.doubleValue());
                 }
         });
         volumeSlider.disableProperty().bind(volumeCheck.selectedProperty().not());
         HBox volRow = sliderRow(volumeSlider, volumeLabel);
 
-        // Noise Gate
         noiseGateCheck = styledCheckBox("Noise Gate");
         noiseGateCheck.selectedProperty().addListener((o, ov, nv) -> {
             if (activeNoiseGateStrategy != null) {
@@ -277,14 +277,13 @@ public class ConfigManagerUI extends Application {
         noiseLabel = dimLabel("500");
         noiseThresholdSlider.valueProperty().addListener((o, ov, nv) -> {
                 noiseLabel.setText(String.valueOf(nv.intValue()));
-                if (activeNoiseGateStrategy != null) {
+                if (activeNoiseGateStrategy != null && noiseGateCheck.isSelected()) {
                     activeNoiseGateStrategy.setThreshold(nv.intValue());
                 }
         });
         noiseThresholdSlider.disableProperty().bind(noiseGateCheck.selectedProperty().not());
         HBox gateRow = sliderRow(noiseThresholdSlider, noiseLabel);
 
-        // Echo
         echoCheck = styledCheckBox("Echo");
         echoCheck.selectedProperty().addListener((o, ov, nv) -> {
             if (activeEchoStrategy != null) {
@@ -303,28 +302,33 @@ public class ConfigManagerUI extends Application {
         echoGainLabel = dimLabel("0.50");
         echoGainSlider.valueProperty().addListener((o, ov, nv) -> {
                 echoGainLabel.setText(String.format("%.2f", nv.doubleValue()));
-                if (activeEchoStrategy != null) {
+                if (activeEchoStrategy != null && echoCheck.isSelected()) {
                     activeEchoStrategy.setDecayFactor(nv.doubleValue());
                 }
         });
         echoDelaySlider.disableProperty().bind(echoCheck.selectedProperty().not());
         echoGainSlider.disableProperty().bind(echoCheck.selectedProperty().not());
         HBox delayRow = sliderRow(echoDelaySlider, echoDelayLabel);
-        HBox gainRow  = sliderRow(echoGainSlider, echoGainLabel);
-        VBox echoParams = new VBox(2, dimLabel("Delay"), delayRow, dimLabel("Feedback"), gainRow);
+        HBox echoGainRow  = sliderRow(echoGainSlider, echoGainLabel);
+        VBox echoParams = new VBox(2, dimLabel("Delay"), delayRow, dimLabel("Feedback"), echoGainRow);
 
-        // Distortion
         distortionCheck = styledCheckBox("Distortion");
         distortionCheck.selectedProperty().addListener((o, ov, nv) -> {
             if (activeDistortionStrategy != null) {
-                activeDistortionStrategy.setGain(nv ? distortionGainSlider.getValue() : 1.0);
+                if (!nv) {
+                    activeDistortionStrategy.setGain(1.0);
+                    activeDistortionStrategy.setThreshold(1.0);
+                } else {
+                    activeDistortionStrategy.setGain(distortionGainSlider.getValue());
+                    activeDistortionStrategy.setThreshold(distortionThresholdSlider.getValue());
+                }
             }
         });
         distortionGainSlider = styledSlider(1, 10, 5.0);
         distortionGainLabel = dimLabel("5.0×");
         distortionGainSlider.valueProperty().addListener((o, ov, nv) -> {
                 distortionGainLabel.setText(String.format("%.1f×", nv.doubleValue()));
-                if (activeDistortionStrategy != null) {
+                if (activeDistortionStrategy != null && distortionCheck.isSelected()) {
                     activeDistortionStrategy.setGain(nv.doubleValue());
                 }
         });
@@ -332,19 +336,25 @@ public class ConfigManagerUI extends Application {
         distortionThresholdLabel = dimLabel("0.50");
         distortionThresholdSlider.valueProperty().addListener((o, ov, nv) -> {
                 distortionThresholdLabel.setText(String.format("%.2f", nv.doubleValue()));
-                if (activeDistortionStrategy != null) {
+                if (activeDistortionStrategy != null && distortionCheck.isSelected()) {
                     activeDistortionStrategy.setThreshold(nv.doubleValue());
                 }
+        });
+        distortionSoftCheck = styledCheckBox("Soft Clipping");
+        distortionSoftCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeDistortionStrategy != null) {
+                activeDistortionStrategy.setSoft(nv);
+            }
         });
         
         distortionGainSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
         distortionThresholdSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
+        distortionSoftCheck.disableProperty().bind(distortionCheck.selectedProperty().not());
         
         HBox distGainRow = sliderRow(distortionGainSlider, distortionGainLabel);
         HBox distThreshRow = sliderRow(distortionThresholdSlider, distortionThresholdLabel);
-        VBox distortionParams = new VBox(2, dimLabel("Gain (Intensity)"), distGainRow, dimLabel("Threshold (Clipping)"), distThreshRow);
+        VBox distortionParams = new VBox(2, dimLabel("Gain (Intensity)"), distGainRow, dimLabel("Threshold (Clipping)"), distThreshRow, distortionSoftCheck);
 
-        // Reverb
         reverbCheck = styledCheckBox("Reverb (Room)");
         reverbCheck.selectedProperty().addListener((o, ov, nv) -> {
             if (activeReverbStrategy != null) {
@@ -363,7 +373,7 @@ public class ConfigManagerUI extends Application {
         reverbMixLabel = dimLabel("0.40");
         reverbMixSlider.valueProperty().addListener((o, ov, nv) -> {
                 reverbMixLabel.setText(String.format("%.2f", nv.doubleValue()));
-                if (activeReverbStrategy != null) {
+                if (activeReverbStrategy != null && reverbCheck.isSelected()) {
                     activeReverbStrategy.setMix(nv.doubleValue());
                 }
         });
@@ -375,10 +385,11 @@ public class ConfigManagerUI extends Application {
         HBox reverbMixRow = sliderRow(reverbMixSlider, reverbMixLabel);
         VBox reverbParams = new VBox(2, dimLabel("Room Size"), reverbRoomRow, dimLabel("Mix (Dry/Wet)"), reverbMixRow);
 
-        // Mono to Stereo
         monoToStereoCheck = styledCheckBox("Mono → Stereo");
 
         section.getChildren().addAll(
+                gainCheck, gainRow,
+                separator(),
                 volumeCheck, volRow,
                 separator(),
                 noiseGateCheck, gateRow,
@@ -394,7 +405,6 @@ public class ConfigManagerUI extends Application {
         return section;
     }
 
-    /* ── Sink section ──────────────────────────────────────── */
     private VBox buildSinkSection(Stage stage) {
         VBox section = createSection("Audio Output");
 
@@ -426,9 +436,6 @@ public class ConfigManagerUI extends Application {
         fileSinkBox.setManaged(isFile);
     }
 
-    /* ================================================================
-     *  RIGHT PANEL: visualization + logs
-     * ================================================================ */
     private VBox buildRightPanel() {
         VBox panel = new VBox(12);
         panel.setPadding(new Insets(16));
@@ -437,7 +444,6 @@ public class ConfigManagerUI extends Application {
         panel.setMaxHeight(Double.MAX_VALUE);
         panel.setFillWidth(true);
 
-        /* ── Waveform ──────────────────────────────────────────── */
         Label vizTitle = sectionTitle("Real-time Waveform");
         waveformView = new AudioWaveformView(600, 220, outputChannel);
         StackPane waveformContainer = new StackPane(waveformView);
@@ -448,11 +454,9 @@ public class ConfigManagerUI extends Application {
         waveformContainer.setMaxHeight(Double.MAX_VALUE);
         VBox.setVgrow(waveformContainer, Priority.ALWAYS);
 
-        // Make canvas responsive
         waveformView.widthProperty().bind(waveformContainer.widthProperty().subtract(10));
         waveformView.heightProperty().bind(waveformContainer.heightProperty().subtract(10));
 
-        /* ── Log panel ─────────────────────────────────────────── */
         Label logTitle = sectionTitle("System Logs");
         logArea = new TextArea();
         logArea.setEditable(false);
@@ -473,9 +477,6 @@ public class ConfigManagerUI extends Application {
         return panel;
     }
 
-    /* ================================================================
-     *  PIPELINE CONTROL
-     * ================================================================ */
     private void onStart() {
         try {
             startPipeline();
@@ -499,6 +500,7 @@ public class ConfigManagerUI extends Application {
 
     private void startPipeline() throws Exception {
         activeSineSource = null;
+        activeGainStrategy = null;
         activeVolumeStrategy = null;
         activeNoiseGateStrategy = null;
         activeEchoStrategy = null;
@@ -515,7 +517,6 @@ public class ConfigManagerUI extends Application {
         AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
         builder.format(format);
 
-        // ── Source ────────────────────────────────────────────
         if ("WAV File".equals(sourceCombo.getValue())) {
             File f = new File(sourceFilePath.getText());
             if (!f.exists()) throw new Exception("Source file not found: " + f.getPath());
@@ -533,34 +534,25 @@ public class ConfigManagerUI extends Application {
 
         builder.channel(inputChannel);
 
-        // ── Processors ───────────────────────────────────────
+        activeGainStrategy = new GainStrategy(gainCheck.isSelected() ? gainSlider.getValue() : 1.0);
+        activeVolumeStrategy = new VolumeControlStrategy(volumeCheck.isSelected() ? volumeSlider.getValue() : 1.0);
+        activeNoiseGateStrategy = new NoiseGateStrategy(noiseGateCheck.isSelected() ? (int) noiseThresholdSlider.getValue() : 0);
+        activeEchoStrategy = new EchoStrategy((int) echoDelaySlider.getValue(), echoCheck.isSelected() ? echoGainSlider.getValue() : 0.0, 44100);
+        activeReverbStrategy = new ReverbStrategy(reverbRoomSlider.getValue(), reverbCheck.isSelected() ? reverbMixSlider.getValue() : 0.0, 44100);
+        activeDistortionStrategy = new DistortionStrategy(distortionGainSlider.getValue(), distortionThresholdSlider.getValue(), distortionSoftCheck.isSelected());
+
         ProcessorChain chain = new ProcessorChain();
-        if (volumeCheck.isSelected()) {
-            activeVolumeStrategy = new VolumeControlStrategy(volumeSlider.getValue());
-            chain.add(activeVolumeStrategy);
-        }
-        if (noiseGateCheck.isSelected()) {
-            activeNoiseGateStrategy = new NoiseGateStrategy((int) noiseThresholdSlider.getValue());
-            chain.add(activeNoiseGateStrategy);
-        }
-        if (echoCheck.isSelected()) {
-            activeEchoStrategy = new EchoStrategy((int) echoDelaySlider.getValue(), echoGainSlider.getValue(), 44100);
-            chain.add(activeEchoStrategy);
-        }
-        if (reverbCheck.isSelected()) {
-            activeReverbStrategy = new ReverbStrategy(reverbRoomSlider.getValue(), reverbMixSlider.getValue(), 44100);
-            chain.add(activeReverbStrategy);
-        }
-        if (distortionCheck.isSelected()) {
-            activeDistortionStrategy = new DistortionStrategy(distortionGainSlider.getValue(), distortionThresholdSlider.getValue());
-            chain.add(activeDistortionStrategy);
-        }
-        if (monoToStereoCheck.isSelected())  chain.add(new MonoToStereoStrategy());
+        chain.add(activeGainStrategy);
+        chain.add(activeVolumeStrategy);
+        chain.add(activeNoiseGateStrategy);
+        chain.add(activeEchoStrategy);
+        chain.add(activeReverbStrategy);
+        chain.add(activeDistortionStrategy);
+        if (monoToStereoCheck.isSelected()) chain.add(new MonoToStereoStrategy());
 
         builder.processor(chain);
         builder.channel(outputChannel);
 
-        // ── Sink ─────────────────────────────────────────────
         if ("Speakers".equals(sinkCombo.getValue())) {
             SpeakerConsumer speaker = new SpeakerConsumer(format);
             builder.sink(speaker);
@@ -580,6 +572,7 @@ public class ConfigManagerUI extends Application {
             activePipeline.stop();
             activePipeline = null;
             activeSineSource = null;
+            activeGainStrategy = null;
             activeVolumeStrategy = null;
             activeNoiseGateStrategy = null;
             activeEchoStrategy = null;
@@ -589,9 +582,6 @@ public class ConfigManagerUI extends Application {
         }
     }
 
-    /* ================================================================
-     *  SERIALIZATION
-     * ================================================================ */
     private void onSaveConfig(Stage stage) {
         PipelineConfig config = extractConfigFromUI();
         FileChooser fc = new FileChooser();
@@ -635,6 +625,9 @@ public class ConfigManagerUI extends Application {
         config.setSourceFilePath(sourceFilePath.getText());
         config.setSineFrequency(sineFreqSlider.getValue());
 
+        config.setGainEnabled(gainCheck.isSelected());
+        config.setGainFactor(gainSlider.getValue());
+
         config.setVolumeEnabled(volumeCheck.isSelected());
         config.setVolumeFactor(volumeSlider.getValue());
 
@@ -648,6 +641,7 @@ public class ConfigManagerUI extends Application {
         config.setDistortionEnabled(distortionCheck.isSelected());
         config.setDistortionGain(distortionGainSlider.getValue());
         config.setDistortionThreshold(distortionThresholdSlider.getValue());
+        config.setDistortionSoftEnabled(distortionSoftCheck.isSelected());
 
         config.setReverbEnabled(reverbCheck.isSelected());
         config.setReverbRoomSize(reverbRoomSlider.getValue());
@@ -666,6 +660,9 @@ public class ConfigManagerUI extends Application {
         if (config.getSourceFilePath() != null) sourceFilePath.setText(config.getSourceFilePath());
         sineFreqSlider.setValue(config.getSineFrequency());
 
+        gainCheck.setSelected(config.isGainEnabled());
+        gainSlider.setValue(config.getGainFactor());
+
         volumeCheck.setSelected(config.isVolumeEnabled());
         volumeSlider.setValue(config.getVolumeFactor());
 
@@ -679,6 +676,7 @@ public class ConfigManagerUI extends Application {
         distortionCheck.setSelected(config.isDistortionEnabled());
         distortionGainSlider.setValue(config.getDistortionGain());
         distortionThresholdSlider.setValue(config.getDistortionThreshold());
+        distortionSoftCheck.setSelected(config.isDistortionSoftEnabled());
 
         reverbCheck.setSelected(config.isReverbEnabled());
         reverbRoomSlider.setValue(config.getReverbRoomSize());
@@ -693,9 +691,6 @@ public class ConfigManagerUI extends Application {
         updateSinkVisibility();
     }
 
-    /* ================================================================
-     *  UI HELPER FACTORIES
-     * ================================================================ */
     private VBox createSection(String title) {
         Label lbl = sectionTitle(title);
         VBox box = new VBox(8);
@@ -733,8 +728,8 @@ public class ConfigManagerUI extends Application {
             "-fx-border-radius: 6; " +
             "-fx-background-radius: 6; " +
             "-fx-font-family: 'Arial'; " +
-            "-fx-font-size: 28px; " +   // ← размер текста внутри
-            "-fx-padding: 6 10;"        // ← отступы внутри
+            "-fx-font-size: 28px; " +
+            "-fx-padding: 6 10;"
         );
         return cb;
     }

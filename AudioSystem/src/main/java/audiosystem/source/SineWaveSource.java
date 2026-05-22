@@ -5,10 +5,6 @@ import audiosystem.audiostream.AudioStream;
 import javax.sound.sampled.AudioFormat;
 import java.io.IOException;
 
-/**
- * SineWaveSource
- * Generates a sine wave and implements the AudioStream interface.
- */
 public class SineWaveSource implements AudioStream {
 
     private final SineWaveGenerator generator;
@@ -45,6 +41,5 @@ public class SineWaveSource implements AudioStream {
 
     @Override
     public void close() throws IOException {
-        // Nothing to close for a mathematical generator
     }
 }

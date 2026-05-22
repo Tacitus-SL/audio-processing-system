@@ -9,10 +9,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Sample tests for Channel and ObservableChannel.
- * Use these as a reference for writing your own tests.
- */
 class ChannelTest {
 
     private Channel channel;

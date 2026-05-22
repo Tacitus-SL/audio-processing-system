@@ -6,16 +6,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Sample tests for VolumeControlStrategy.
- * Demonstrates how to test audio processors using known input data
- * and verifying sample-level correctness.
- */
 class VolumeControlStrategyTest {
 
-    /**
-     * Helper: read a 16-bit signed sample from a byte array at the given index.
-     */
     private int readSample(byte[] data, int sampleIndex) {
         int i = sampleIndex * 2;
         return (data[i] & 0xFF) | (data[i + 1] << 8);
@@ -37,15 +29,13 @@ class VolumeControlStrategyTest {
     void testDoubleVolume() {
         VolumeControlStrategy strategy = new VolumeControlStrategy(2.0);
 
-        // Create a quiet sine wave (amplitude 0.1) so doubling won't clip
         byte[] input = new SineWaveGenerator(440, 0.01, 0.1).generate();
         byte[] output = strategy.processAudio(input);
 
-        // Check first few non-zero samples: output should be ~2x input
         for (int i = 0; i < input.length / 2; i++) {
             int inSample = readSample(input, i);
             int outSample = readSample(output, i);
-            if (Math.abs(inSample) > 10) { // skip near-zero samples
+            if (Math.abs(inSample) > 10) {
                 assertEquals(inSample * 2, outSample, 1,
                         "Sample " + i + " should be doubled");
             }
@@ -70,7 +60,6 @@ class VolumeControlStrategyTest {
     void testClipping() {
         VolumeControlStrategy strategy = new VolumeControlStrategy(10.0);
 
-        // Full-amplitude sine wave — 10x will exceed Short.MAX_VALUE
         byte[] input = new SineWaveGenerator(440, 0.01, 1.0).generate();
         byte[] output = strategy.processAudio(input);
 
@@ -92,13 +81,12 @@ class VolumeControlStrategyTest {
     @DisplayName("ProcessorChain should apply strategies in order")
     void testProcessorChain() {
         ProcessorChain chain = new ProcessorChain()
-                .add(new VolumeControlStrategy(0.5))   // halve first
-                .add(new VolumeControlStrategy(2.0));   // then double
+                .add(new VolumeControlStrategy(0.5))
+                .add(new VolumeControlStrategy(2.0));
 
         byte[] input = new SineWaveGenerator(440, 0.01, 0.3).generate();
         byte[] output = chain.processAudio(input);
 
-        // 0.5 * 2.0 = 1.0, so output should be close to input
         for (int i = 0; i < input.length / 2; i++) {
             int inSample = readSample(input, i);
             int outSample = readSample(output, i);
@@ -115,5 +103,20 @@ class VolumeControlStrategyTest {
 
         byte[] output = chain.processAudio(input);
         assertArrayEquals(input, output);
+    }
+
+    @Test
+    @DisplayName("Volume change in real-time")
+    void testSetVolume() {
+        VolumeControlStrategy strategy = new VolumeControlStrategy(1.0);
+        byte[] input = {(byte) (100 & 0xFF), (byte) ((100 >> 8) & 0xFF)};
+        
+        strategy.setVolumeFactor(2.0);
+        byte[] output = strategy.processAudio(input);
+        assertEquals(200, readSample(output, 0));
+        
+        strategy.setVolumeFactor(0.5);
+        output = strategy.processAudio(input);
+        assertEquals(50, readSample(output, 0));
     }
 }

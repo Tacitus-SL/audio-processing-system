@@ -8,10 +8,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 
-/**
- * FileWriterConsumer
- * Writes audio data received from a Channel to a file and implements AudioStream interface.
- */
 public class FileWriterConsumer implements AudioStream {
 
     private final File file;
@@ -42,6 +38,6 @@ public class FileWriterConsumer implements AudioStream {
         int bitDepth = format.getSampleSizeInBits();
 
         WAVUtils.writeWAV(file, buffer.toByteArray(), sampleRate, channels, bitDepth);
-        System.out.println("[FileWriterConsumer] Файл успешно сохранен: " + file.getAbsolutePath());
+        System.out.println("[FileWriterConsumer] File successfully saved: " + file.getAbsolutePath());
     }
 }

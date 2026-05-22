@@ -2,26 +2,23 @@ package audiosystem.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
-/**
- * PipelineConfig — Data Transfer Object (DTO) for saving/loading pipeline configuration.
- */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class PipelineConfig {
 
-    // Source settings
     private String sourceType;
     private String sourceFilePath;
     private double sineFrequency;
 
-    // Processors toggles
+    private boolean gainEnabled;
     private boolean volumeEnabled;
     private boolean noiseGateEnabled;
     private boolean echoEnabled;
     private boolean distortionEnabled;
+    private boolean distortionSoftEnabled;
     private boolean reverbEnabled;
     private boolean monoToStereoEnabled;
 
-    // Processor parameters
+    private double gainFactor;
     private double volumeFactor;
     private int noiseThreshold;
     private int echoDelay;
@@ -31,13 +28,11 @@ public class PipelineConfig {
     private double reverbRoomSize;
     private double reverbMix;
 
-    // Sink settings
     private String sinkType;
     private String sinkFilePath;
 
     public PipelineConfig() {}
 
-    // Getters and Setters
     public String getSourceType() { return sourceType; }
     public void setSourceType(String sourceType) { this.sourceType = sourceType; }
 
@@ -46,6 +41,9 @@ public class PipelineConfig {
 
     public double getSineFrequency() { return sineFrequency; }
     public void setSineFrequency(double sineFrequency) { this.sineFrequency = sineFrequency; }
+
+    public boolean isGainEnabled() { return gainEnabled; }
+    public void setGainEnabled(boolean gainEnabled) { this.gainEnabled = gainEnabled; }
 
     public boolean isVolumeEnabled() { return volumeEnabled; }
     public void setVolumeEnabled(boolean volumeEnabled) { this.volumeEnabled = volumeEnabled; }
@@ -59,11 +57,17 @@ public class PipelineConfig {
     public boolean isDistortionEnabled() { return distortionEnabled; }
     public void setDistortionEnabled(boolean distortionEnabled) { this.distortionEnabled = distortionEnabled; }
 
+    public boolean isDistortionSoftEnabled() { return distortionSoftEnabled; }
+    public void setDistortionSoftEnabled(boolean distortionSoftEnabled) { this.distortionSoftEnabled = distortionSoftEnabled; }
+
     public boolean isReverbEnabled() { return reverbEnabled; }
     public void setReverbEnabled(boolean reverbEnabled) { this.reverbEnabled = reverbEnabled; }
 
     public boolean isMonoToStereoEnabled() { return monoToStereoEnabled; }
     public void setMonoToStereoEnabled(boolean monoToStereoEnabled) { this.monoToStereoEnabled = monoToStereoEnabled; }
+
+    public double getGainFactor() { return gainFactor; }
+    public void setGainFactor(double gainFactor) { this.gainFactor = gainFactor; }
 
     public double getVolumeFactor() { return volumeFactor; }
     public void setVolumeFactor(double volumeFactor) { this.volumeFactor = volumeFactor; }

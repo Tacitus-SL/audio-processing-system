@@ -5,10 +5,6 @@ import audiosystem.audiostream.AudioStream;
 import javax.sound.sampled.*;
 import java.io.IOException;
 
-/**
- * MicrophoneSource
- * Captures audio from the system microphone and implements AudioStream interface.
- */
 public class MicrophoneSource implements AudioStream {
 
     private TargetDataLine line;

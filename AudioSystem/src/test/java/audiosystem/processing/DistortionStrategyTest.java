@@ -18,9 +18,8 @@ class DistortionStrategyTest {
     void testClipping() {
         double threshold = 0.5;
         int limit = (int) (Short.MAX_VALUE * threshold);
-        DistortionStrategy strategy = new DistortionStrategy(10.0, threshold);
+        DistortionStrategy strategy = new DistortionStrategy(10.0, threshold, false);
 
-        // Генерируем волну с полной амплитудой. При gain=10 она точно превысит порог 0.5.
         byte[] input = new SineWaveGenerator(440, 0.01, 1.0).generate();
         byte[] output = strategy.processAudio(input);
 
@@ -34,7 +33,7 @@ class DistortionStrategyTest {
     @Test
     @DisplayName("Distortion with gain 1.0 and threshold 1.0 should leave audio unchanged")
     void testIdentity() {
-        DistortionStrategy strategy = new DistortionStrategy(1.0, 1.0);
+        DistortionStrategy strategy = new DistortionStrategy(1.0, 1.0, false);
         byte[] input = new SineWaveGenerator(440, 0.01, 0.5).generate();
         byte[] output = strategy.processAudio(input);
 
@@ -44,10 +43,9 @@ class DistortionStrategyTest {
     @Test
     @DisplayName("Distortion should actually distort the signal shape")
     void testDistortionEffect() {
-        double threshold = 0.1; // Очень низкий порог для сильного искажения
-        DistortionStrategy strategy = new DistortionStrategy(1.0, threshold);
+        double threshold = 0.1;
+        DistortionStrategy strategy = new DistortionStrategy(1.0, threshold, false);
 
-        // Синусоида 0.5 амплитуды
         byte[] input = new SineWaveGenerator(440, 0.01, 0.5).generate();
         byte[] output = strategy.processAudio(input);
 
@@ -66,5 +64,34 @@ class DistortionStrategyTest {
             }
         }
         assertTrue(clippedCount > 0, "Some samples should have been clipped");
+    }
+
+    @Test
+    @DisplayName("Soft Clipping should not strictly hard-clip but approach the limit")
+    void testSoftClipping() {
+        double threshold = 0.5;
+        int limit = (int) (Short.MAX_VALUE * threshold);
+        DistortionStrategy strategy = new DistortionStrategy(10.0, threshold, true);
+
+        byte[] input = new SineWaveGenerator(440, 0.01, 1.0).generate();
+        byte[] output = strategy.processAudio(input);
+
+        for (int i = 0; i < output.length / 2; i++) {
+            int sample = (short) readSample(output, i);
+            assertTrue(Math.abs(sample) <= limit,
+                "Soft clipped sample should not exceed limit " + limit);
+        }
+
+        strategy.setSoft(false);
+        byte[] hardOutput = strategy.processAudio(input);
+        
+        boolean foundDifference = false;
+        for (int i = 0; i < output.length / 2; i++) {
+            if (readSample(output, i) != readSample(hardOutput, i)) {
+                foundDifference = true;
+                break;
+            }
+        }
+        assertTrue(foundDifference, "Soft and Hard clipping should produce different results");
     }
 }

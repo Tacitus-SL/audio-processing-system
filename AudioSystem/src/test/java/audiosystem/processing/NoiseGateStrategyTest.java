@@ -17,10 +17,9 @@ class NoiseGateStrategyTest {
     void testNoiseGateThreshold() {
         NoiseGateStrategy strategy = new NoiseGateStrategy(1000);
         
-        // Массив байтов для двух сэмплов: 500 и 1500
         byte[] input = {
-            (byte) (500 & 0xFF), (byte) ((500 >> 8) & 0xFF),   // Sample 1: 500 (< 1000)
-            (byte) (1500 & 0xFF), (byte) ((1500 >> 8) & 0xFF)  // Sample 2: 1500 (> 1000)
+            (byte) (500 & 0xFF), (byte) ((500 >> 8) & 0xFF),
+            (byte) (1500 & 0xFF), (byte) ((1500 >> 8) & 0xFF)
         };
 
         byte[] output = strategy.processAudio(input);
@@ -36,5 +35,21 @@ class NoiseGateStrategyTest {
         byte[] input = {0x12, 0x34, 0x56, 0x78};
         byte[] output = strategy.processAudio(input);
         assertArrayEquals(input, output);
+    }
+    @Test
+    @DisplayName("NoiseGate threshold change in real-time")
+    void testSetThreshold() {
+        NoiseGateStrategy strategy = new NoiseGateStrategy(0);
+        byte[] input = {
+            (byte) (500 & 0xFF), (byte) ((500 >> 8) & 0xFF)
+        };
+        
+        strategy.setThreshold(1000);
+        byte[] output = strategy.processAudio(input);
+        assertEquals(0, readSample(output, 0));
+        
+        strategy.setThreshold(100);
+        output = strategy.processAudio(input);
+        assertEquals(500, readSample(output, 0));
     }
 }

@@ -22,15 +22,11 @@ class ReverbStrategyTest {
     @Test
     @DisplayName("Reverb should produce decaying signal after input ends")
     void testReverbDecay() {
-        // roomSize 0.8, mix 1.0 (wet only)
         ReverbStrategy strategy = new ReverbStrategy(0.8, 1.0, 1000);
         
-        // Push a loud impulse
         byte[] impulse = createSample(10000);
         strategy.processAudio(impulse);
         
-        // After some time (more than 44ms which is the longest comb delay in our strategy)
-        // the reverb should still be producing some output even if input is silence
         byte[] silence = createSample(0);
         boolean foundSound = false;
         for (int i = 0; i < 100; i++) {
@@ -52,5 +48,15 @@ class ReverbStrategyTest {
         byte[] output = strategy.processAudio(input);
         
         assertEquals(5000, readSample(output, 0), "Mix 0.0 should return original signal");
+    }
+    @Test
+    @DisplayName("Reverb mix change in real-time")
+    void testSetMix() {
+        ReverbStrategy strategy = new ReverbStrategy(0.5, 1.0, 1000);
+        byte[] input = createSample(1000);
+        
+        strategy.setMix(0.0);
+        byte[] output = strategy.processAudio(input);
+        assertEquals(1000, readSample(output, 0));
     }
 }

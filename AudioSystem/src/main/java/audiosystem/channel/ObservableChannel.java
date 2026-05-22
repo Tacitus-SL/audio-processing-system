@@ -3,10 +3,6 @@ package audiosystem.channel;
 import audiosystem.pin.DataPin;
 import java.util.ArrayList;
 
-/**
- * ObservableChannel extends the functionality of Channel to become an Observable subject,
- * allowing Pins (Observers) to subscribe for data notifications.
- */
 public class ObservableChannel extends Channel {
 
     private ArrayList<DataPin> subscribers = new ArrayList<>();
@@ -30,16 +26,11 @@ public class ObservableChannel extends Channel {
     public void addAudioData(byte[] data) throws InterruptedException {
         this.lastData = data;
         super.addAudioData(data);
-        // Notify all subscribers (Pins) that new data is available.
         for (DataPin pin : subscribers) {
             pin.notifyDataAvailable();
         }
     }
 
-    /**
-     * Returns the last audio data chunk added to this channel.
-     * Useful for visualization without consuming the data.
-     */
     public byte[] getLastData() {
         return lastData;
     }

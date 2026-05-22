@@ -47,7 +47,7 @@ public class AudioSystemApplication {
             SpeakerConsumer speaker = new SpeakerConsumer(format);
 
             ProcessorChain chain = new ProcessorChain()
-                    .add(new DistortionStrategy(5.0, 0.5)); // Большой gain и низкий threshold для сочного дисторшна
+                    .add(new DistortionStrategy(5.0, 0.5, false));
 
             Pipeline pipeline = AudioPipeline.builder()
                     .source(source)
@@ -70,25 +70,21 @@ public class AudioSystemApplication {
     private static void runDemo() {
         SystemLogger.logInfo("=== Starting Advanced Audio Pipeline Demo (Problem 2) ===");
 
-        // 1. Создаем трубы
         Channel channel1 = new Channel(20);
         Channel channel2 = new Channel(20);
 
         try {
-            // 2. Создаем компоненты
             AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
             SineWaveSource source = new SineWaveSource(440.0, 3.0, 0.5); 
             SpeakerConsumer speaker = new SpeakerConsumer(format);
             File outputFile = new File("processed_demo.wav");
             FileWriterConsumer fileWriter = new FileWriterConsumer(outputFile, format);
 
-            // Создаем цепочку эффектов: Noise Gate -> Volume Control -> Echo
             ProcessorChain chain = new ProcessorChain()
-                    .add(new NoiseGateStrategy(1000))       // Убираем совсем тихие шумы
-                    .add(new VolumeControlStrategy(1.2))    // Чуть-чуть усиливаем
-                    .add(new EchoStrategy(400, 0.6, 44100)); // Добавляем заметное эхо (400мс)
+                    .add(new NoiseGateStrategy(1000))
+                    .add(new VolumeControlStrategy(1.2))
+                    .add(new EchoStrategy(400, 0.6, 44100));
 
-            // 3. Строим Конвейер через Builder
             Pipeline pipeline = AudioPipeline.builder()
                     .source(source)
                     .format(format)
@@ -99,10 +95,8 @@ public class AudioSystemApplication {
                     .sink(fileWriter)
                     .build();
 
-            // 4. Запуск!
             pipeline.start();
 
-            // Ждем завершения (3 сек звука + эхо + время на запись)
             Thread.sleep(6000);
             pipeline.stop();
         } catch (Exception e) {
@@ -111,10 +105,6 @@ public class AudioSystemApplication {
         SystemLogger.logInfo("=== Demo Finished ===");
     }
 
-    /**
-     * Demonstrates the basic audio processing pipeline:
-     * SineWaveSource -> ProcessorChain -> WAV file
-     */
     private static void demo() {
         try {
             SystemLogger.logInfo("=== Audio Processing System Demo ===");
@@ -145,11 +135,11 @@ public class AudioSystemApplication {
 
     private static void demoPlayback() {
         try {
-            System.out.println("=== Тест воспроизведения через Builder ===");
+            System.out.println("=== Test through Builder ===");
 
             File inputFile = new File("demo_output.wav");
             if (!inputFile.exists()) {
-                System.out.println("Файл demo_output.wav не найден. Сначала запустите demo()");
+                System.out.println("File demo_output.wav have not found. Firstly start demo()");
                 return;
             }
 
@@ -157,8 +147,8 @@ public class AudioSystemApplication {
             AudioFormat format = reader.getFormat();
             
             ProcessorChain effects = new ProcessorChain()
-                    .add(new VolumeControlStrategy(0.8)) // Немного убавим звук
-                    .add(new EchoStrategy(300, 0.5, 44100)); // Добавим эхо
+                    .add(new VolumeControlStrategy(0.8))
+                    .add(new EchoStrategy(300, 0.5, 44100));
             
             SpeakerConsumer speaker = new SpeakerConsumer(format);
 
@@ -174,7 +164,7 @@ public class AudioSystemApplication {
             pipeline.start();
             Thread.sleep(4000);
             pipeline.stop();
-            System.out.println("=== Воспроизведение завершено ===");
+            System.out.println("=== Demo completed ===");
         } catch (Exception e) {
             e.printStackTrace();
         }

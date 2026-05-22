@@ -6,10 +6,6 @@ import javax.sound.sampled.*;
 import java.io.File;
 import java.io.IOException;
 
-/**
- * WAVFileReader
- * Reads audio data from a WAV file and implements AudioStream interface.
- */
 public class WAVFileReader implements AudioStream {
 
     private final File file;

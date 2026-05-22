@@ -5,10 +5,6 @@ import audiosystem.audiostream.AudioStream;
 import javax.sound.sampled.*;
 import java.io.IOException;
 
-/**
- * SpeakerConsumer
- * Plays audio data using the system speaker and implements AudioStream interface.
- */
 public class SpeakerConsumer implements AudioStream {
 
     private SourceDataLine speakers;

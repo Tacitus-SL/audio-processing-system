@@ -6,10 +6,6 @@ import java.util.function.Consumer;
 import java.util.logging.Logger;
 import java.util.logging.Level;
 
-/**
- * SystemLogger
- * Provides logging capabilities for the system.
- */
 public class SystemLogger {
 
     private static final Logger LOGGER = Logger.getLogger(SystemLogger.class.getName());
