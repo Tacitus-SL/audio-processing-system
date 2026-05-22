@@ -141,12 +141,12 @@ public class ConfigManagerUI extends Application {
      * ================================================================ */
     private HBox buildTopBar(Stage stage) {
         Label title = new Label("Audio Processing System");
-        title.setFont(Font.font("System", FontWeight.BOLD, 30));
+        title.setFont(Font.font("Arial", FontWeight.BOLD, 30));
         title.setTextFill(Color.web(COLOR_TEXT));
         title.setMinWidth(Region.USE_PREF_SIZE);
 
         statusLabel = new Label("● Ready");
-        statusLabel.setFont(Font.font("System", FontWeight.SEMI_BOLD, 26));
+        statusLabel.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 26));
         statusLabel.setTextFill(Color.web(COLOR_GREEN));
         statusLabel.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -708,14 +708,14 @@ public class ConfigManagerUI extends Application {
 
     private Label sectionTitle(String text) {
         Label lbl = new Label(text);
-        lbl.setFont(Font.font("System", FontWeight.BOLD, 30));
+        lbl.setFont(Font.font("Arial", FontWeight.BOLD, 30));
         lbl.setTextFill(Color.web(COLOR_TEXT));
         return lbl;
     }
 
     private Label dimLabel(String text) {
         Label lbl = new Label(text);
-        lbl.setFont(Font.font("System", 28));
+        lbl.setFont(Font.font("Arial", 28));
         lbl.setTextFill(Color.web(COLOR_TEXT_DIM));
         return lbl;
     }
@@ -732,6 +732,7 @@ public class ConfigManagerUI extends Application {
             "-fx-border-color: " + COLOR_BORDER + "; " +
             "-fx-border-radius: 6; " +
             "-fx-background-radius: 6; " +
+            "-fx-font-family: 'Arial'; " +
             "-fx-font-size: 28px; " +   // ← размер текста внутри
             "-fx-padding: 6 10;"        // ← отступы внутри
         );
@@ -758,7 +759,7 @@ public class ConfigManagerUI extends Application {
     private CheckBox styledCheckBox(String text) {
         CheckBox cb = new CheckBox(text);
         cb.setTextFill(Color.web(COLOR_TEXT));
-        cb.setFont(Font.font("System", 28));
+        cb.setFont(Font.font("Arial", 28));
         return cb;
     }
 
@@ -773,17 +774,17 @@ public class ConfigManagerUI extends Application {
     private Button smallButton(String text) {
         Button btn = new Button(text);
         btn.setStyle("-fx-background-color: " + COLOR_ACCENT + "; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 26;");
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Arial'; -fx-font-size: 26;");
         btn.setOnMouseEntered(e -> btn.setStyle("-fx-background-color: " + COLOR_ACCENT_HOVER + "; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 26;"));
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Arial'; -fx-font-size: 26;"));
         btn.setOnMouseExited(e -> btn.setStyle("-fx-background-color: " + COLOR_ACCENT + "; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-size: 26;"));
+                + "-fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Arial'; -fx-font-size: 26;"));
         return btn;
     }
 
     private void styleButton(Button btn, String bg, String fg) {
         String base = "-fx-background-color: " + bg + "; -fx-text-fill: " + fg + "; "
-                + "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 10 28; -fx-cursor: hand; -fx-font-size: 26;";
+                + "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 10 28; -fx-cursor: hand; -fx-font-family: 'Arial'; -fx-font-size: 26;";
         btn.setStyle(base);
     }
 

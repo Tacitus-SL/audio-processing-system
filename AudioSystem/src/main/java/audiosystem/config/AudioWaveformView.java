@@ -146,7 +146,7 @@ public class AudioWaveformView extends Canvas implements DataPin {
             gc.setLineDashes(null);
 
             gc.setFill(COLOR_LABEL);
-            gc.setFont(javafx.scene.text.Font.font("System", 12));
+            gc.setFont(javafx.scene.text.Font.font("Arial", 12));
             String msg = "Waiting for audio signal…";
             gc.fillText(msg, w / 2 - 80, centerY + 20);
             return;
