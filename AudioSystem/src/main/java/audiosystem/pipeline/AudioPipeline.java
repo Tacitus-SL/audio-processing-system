@@ -39,70 +39,63 @@ public class AudioPipeline implements Pipeline {
 
     @Override
     public void start() {
-        if (running) {
-            throw new IllegalStateException("Pipeline is already running");
-        }
+        if (running) throw new IllegalStateException("Pipeline is already running");
         running = true;
+
         SystemLogger.logInfo("Pipeline started with "
                 + sources.size() + " source(s), "
                 + processors.size() + " processor(s), "
                 + sinks.size() + " sink(s)");
 
-        int threadCount = sources.size() + sinks.size() + (!processors.isEmpty() ? 1 : 0);
+        int threadCount = sources.size() + sinks.size() + (channels.size() >= 2 ? 1 : 0);
         executor = Executors.newFixedThreadPool(Math.max(1, threadCount));
 
-        if (!channels.isEmpty() && format != null) {
-            try {
-                channels.get(0).addSubchannelData("format", format);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        for (int i = 0; i < sinks.size(); i++) {
+            AudioStream sink = sinks.get(i);
+            Channel inChannel = channels.get(channels.size() - sinks.size() + i);
 
-        for (AudioStream sink : sinks) {
             executor.submit(() -> {
-                Channel inChannel = channels.get(channels.size() - 1);
                 try (sink) {
                     while (running && !Thread.currentThread().isInterrupted()) {
                         byte[] data = inChannel.takeAudioData();
                         if (data.length == 0) break;
                         sink.write(data);
                     }
-                } catch (IOException | InterruptedException e) {
-                    SystemLogger.logError("Sink failed", e);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException e) {
+                    if (running) SystemLogger.logError("Sink failed", e);
                 }
             });
         }
 
-        if (!processors.isEmpty() && channels.size() >= 2) {
+        if (channels.size() >= 2) {
             executor.submit(() -> {
-                Channel inChannel = channels.get(0);
-                Channel outChannel = channels.get(channels.size() - 1);
-
+                Channel inChannel  = channels.get(0);
                 try {
-                    AudioFormat fmt = (AudioFormat) inChannel.takeSubchannelData("format");
-                    outChannel.addSubchannelData("format", fmt);
-
                     while (running && !Thread.currentThread().isInterrupted()) {
                         byte[] data = inChannel.takeAudioData();
 
                         if (data.length == 0) {
-                            outChannel.addAudioData(new byte[0]);
+                            for (int i = 0; i < sinks.size(); i++) {
+                                channels.get(channels.size() - sinks.size() + i).addAudioData(new byte[0]);
+                            }
                             break;
                         }
 
-                        byte[] processedData = data;
+                        byte[] processed = data;
                         for (AudioProcessingStrategy processor : processors) {
-                            processedData = processor.processAudio(processedData);
+                            processed = processor.processAudio(processed);
                         }
 
-                        outChannel.addAudioData(processedData);
+                        for (int i = 0; i < sinks.size(); i++) {
+                            channels.get(channels.size() - sinks.size() + i).addAudioData(processed);
+                        }
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    SystemLogger.logInfo("Processor thread was interrupted.");
                 } catch (Exception e) {
-                    SystemLogger.logError("Processor chain failed", e);
+                    if (running) SystemLogger.logError("Processor chain failed", e);
                 }
             });
         }
@@ -119,8 +112,10 @@ public class AudioPipeline implements Pipeline {
                         }
                         outChannel.addAudioData(data);
                     }
-                } catch (IOException | InterruptedException e) {
-                    SystemLogger.logError("Source failed", e);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException e) {
+                    if (running) SystemLogger.logError("Source failed", e);
                 }
             });
         }
@@ -192,8 +187,9 @@ public class AudioPipeline implements Pipeline {
             if (sinks.isEmpty()) {
                 throw new IllegalStateException("Pipeline must have at least one sink");
             }
-            if (!processors.isEmpty() && channels.size() < 2) {
-                throw new IllegalStateException("Pipeline with processors must have at least an input and an output channel (2 channels)");
+            if (channels.size() < 1 + sinks.size()) {
+                throw new IllegalStateException(
+                    "Need at least " + (1 + sinks.size()) + " channels, got " + channels.size());
             }
             return new AudioPipeline(this);
         }

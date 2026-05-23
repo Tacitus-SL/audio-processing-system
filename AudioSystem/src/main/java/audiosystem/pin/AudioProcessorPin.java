@@ -5,8 +5,9 @@ import audiosystem.processing.AudioProcessingStrategy;
 
 public class AudioProcessorPin implements DataPin {
 
-    private ObservableChannel channel;
-    private AudioProcessingStrategy strategy;
+    private final ObservableChannel channel;
+    private final AudioProcessingStrategy strategy;
+    private volatile byte[] lastProcessed;
 
     public AudioProcessorPin(ObservableChannel channel, AudioProcessingStrategy strategy) {
         this.channel = channel;
@@ -16,11 +17,16 @@ public class AudioProcessorPin implements DataPin {
 
     @Override
     public void notifyDataAvailable() {
-        try {
-            byte[] rawData = channel.takeAudioData();
-            byte[] processedData = strategy.processAudio(rawData);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        byte[] rawData = channel.getLastData();
+        if (rawData == null || rawData.length == 0) return;
+        lastProcessed = strategy.processAudio(rawData);
+    }
+
+    public byte[] getLastProcessed() {
+        return lastProcessed;
+    }
+
+    public void unsubscribe() {
+        channel.unsubscribe(this);
     }
 }

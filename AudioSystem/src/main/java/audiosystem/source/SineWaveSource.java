@@ -9,9 +9,6 @@ public class SineWaveSource implements AudioStream {
 
     private final SineWaveGenerator generator;
     private final AudioFormat format;
-    private boolean readDone = false;
-
-    private long currentSample = 0;
     private static final int BUFFER_SIZE = 4096;
 
     public SineWaveSource(double frequency, double durationSeconds, double amplitude) {
@@ -29,9 +26,7 @@ public class SineWaveSource implements AudioStream {
 
     @Override
     public byte[] read() throws IOException {
-        byte[] data = generator.generateBuffer(BUFFER_SIZE, currentSample);
-        currentSample += BUFFER_SIZE;
-        return data;
+        return generator.generateBuffer(BUFFER_SIZE);
     }
 
     @Override

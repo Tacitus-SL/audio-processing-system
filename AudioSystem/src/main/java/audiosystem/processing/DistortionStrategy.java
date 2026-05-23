@@ -27,28 +27,36 @@ public class DistortionStrategy implements AudioProcessingStrategy {
     @Override
     public byte[] processAudio(byte[] inputData) {
         byte[] outputData = new byte[inputData.length];
+        int length = inputData.length - (inputData.length % 2);
         int limit = (int) (Short.MAX_VALUE * threshold);
 
-        for (int i = 0; i < inputData.length - 1; i += 2) {
-            int sample = (inputData[i] & 0xFF) | (inputData[i + 1] << 8);
+        for (int i = 0; i < length; i += 2) {
+            short sample = (short) ((inputData[i] & 0xFF) | ((inputData[i + 1] & 0xFF) << 8));
 
             double amplified = sample * gain;
 
             int processed;
             if (soft) {
-                processed = (int) (limit * (2.0 / Math.PI) * Math.atan(amplified / limit));
-            } else {
-                if (amplified > limit) {
-                    processed = limit;
-                } else if (amplified < -limit) {
-                    processed = -limit;
+                if (limit == 0) {
+                    processed = 0;
                 } else {
-                    processed = (int) amplified;
+                    processed = (int) (limit * (2.0 / Math.PI) * Math.atan(amplified / limit));
                 }
+            } else {
+                if (amplified > limit) processed = limit;
+                else if (amplified < -limit) processed = -limit;
+                else processed = (int) amplified;
             }
 
-            outputData[i] = (byte) (processed & 0xFF);
+            if (processed > Short.MAX_VALUE) processed = Short.MAX_VALUE;
+            if (processed < Short.MIN_VALUE) processed = Short.MIN_VALUE;
+
+            outputData[i]     = (byte) (processed & 0xFF);
             outputData[i + 1] = (byte) ((processed >> 8) & 0xFF);
+        }
+
+        if (inputData.length % 2 != 0) {
+            outputData[inputData.length - 1] = inputData[inputData.length - 1];
         }
 
         return outputData;

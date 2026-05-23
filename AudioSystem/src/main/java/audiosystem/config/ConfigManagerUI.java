@@ -256,13 +256,14 @@ public class ConfigManagerUI extends Application {
                 activeVolumeStrategy.setVolumeFactor(nv ? volumeSlider.getValue() : 1.0);
             }
         });
-        volumeSlider = styledSlider(0, 3, 1.0);
-        volumeLabel = dimLabel("1.0×");
+        volumeSlider = styledSlider(0, 1, 1.0);
+        volumeLabel = dimLabel("100%");
         volumeSlider.valueProperty().addListener((o, ov, nv) -> {
-                volumeLabel.setText(String.format("%.1f×", nv.doubleValue()));
-                if (activeVolumeStrategy != null && volumeCheck.isSelected()) {
-                    activeVolumeStrategy.setVolumeFactor(nv.doubleValue());
-                }
+            volumeLabel.setText(String.format("%d%%", (int)(nv.doubleValue() * 100)));
+            VolumeControlStrategy strategy = activeVolumeStrategy;
+            if (strategy != null && volumeCheck.isSelected()) {
+                strategy.setVolumeFactor(nv.doubleValue());
+            }
         });
         volumeSlider.disableProperty().bind(volumeCheck.selectedProperty().not());
         HBox volRow = sliderRow(volumeSlider, volumeLabel);
@@ -315,13 +316,8 @@ public class ConfigManagerUI extends Application {
         distortionCheck = styledCheckBox("Distortion");
         distortionCheck.selectedProperty().addListener((o, ov, nv) -> {
             if (activeDistortionStrategy != null) {
-                if (!nv) {
-                    activeDistortionStrategy.setGain(1.0);
-                    activeDistortionStrategy.setThreshold(1.0);
-                } else {
-                    activeDistortionStrategy.setGain(distortionGainSlider.getValue());
-                    activeDistortionStrategy.setThreshold(distortionThresholdSlider.getValue());
-                }
+                activeDistortionStrategy.setGain(nv ? distortionGainSlider.getValue() : 1.0);
+                activeDistortionStrategy.setThreshold(nv ? distortionThresholdSlider.getValue() : 1.0);
             }
         });
         distortionGainSlider = styledSlider(1, 10, 5.0);
@@ -509,20 +505,17 @@ public class ConfigManagerUI extends Application {
 
         inputChannel  = new ObservableChannel(50);
         outputChannel = new ObservableChannel(50);
-        inputChannel.addSubchannel("format", 1);
-        outputChannel.addSubchannel("format", 1);
         waveformView.setChannel(outputChannel);
 
         AudioPipeline.Builder builder = AudioPipeline.builder();
         AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
-        builder.format(format);
 
         if ("WAV File".equals(sourceCombo.getValue())) {
             File f = new File(sourceFilePath.getText());
             if (!f.exists()) throw new Exception("Source file not found: " + f.getPath());
             WAVFileReader reader = new WAVFileReader(f);
             builder.source(reader);
-            builder.format(reader.getFormat());
+            format = reader.getFormat();
         } else if ("Microphone".equals(sourceCombo.getValue())) {
             MicrophoneSource source = new MicrophoneSource(format);
             builder.source(source);
@@ -531,15 +524,21 @@ public class ConfigManagerUI extends Application {
             activeSineSource = new SineWaveSource(freq, 10.0, 0.5);
             builder.source(activeSineSource);
         }
-
+        builder.format(format);
         builder.channel(inputChannel);
+
+        int sampleRate = (int) format.getSampleRate();
 
         activeGainStrategy = new GainStrategy(gainCheck.isSelected() ? gainSlider.getValue() : 1.0);
         activeVolumeStrategy = new VolumeControlStrategy(volumeCheck.isSelected() ? volumeSlider.getValue() : 1.0);
         activeNoiseGateStrategy = new NoiseGateStrategy(noiseGateCheck.isSelected() ? (int) noiseThresholdSlider.getValue() : 0);
-        activeEchoStrategy = new EchoStrategy((int) echoDelaySlider.getValue(), echoCheck.isSelected() ? echoGainSlider.getValue() : 0.0, 44100);
-        activeReverbStrategy = new ReverbStrategy(reverbRoomSlider.getValue(), reverbCheck.isSelected() ? reverbMixSlider.getValue() : 0.0, 44100);
-        activeDistortionStrategy = new DistortionStrategy(distortionGainSlider.getValue(), distortionThresholdSlider.getValue(), distortionSoftCheck.isSelected());
+        activeEchoStrategy = new EchoStrategy((int) echoDelaySlider.getValue(), echoCheck.isSelected() ? echoGainSlider.getValue() : 0.0, sampleRate);
+        activeReverbStrategy = new ReverbStrategy(reverbRoomSlider.getValue(), reverbCheck.isSelected() ? reverbMixSlider.getValue() : 0.0, sampleRate);
+        activeDistortionStrategy = new DistortionStrategy(
+            distortionCheck.isSelected() ? distortionGainSlider.getValue() : 1.0,
+            distortionCheck.isSelected() ? distortionThresholdSlider.getValue() : 1.0,
+            distortionSoftCheck.isSelected()
+        );
 
         ProcessorChain chain = new ProcessorChain();
         chain.add(activeGainStrategy);

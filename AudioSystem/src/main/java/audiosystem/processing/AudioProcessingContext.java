@@ -1,7 +1,7 @@
 package audiosystem.processing;
 
 public class AudioProcessingContext {
-    private AudioProcessingStrategy strategy;
+    private volatile AudioProcessingStrategy strategy;
 
     public void setStrategy(AudioProcessingStrategy strategy) {
         this.strategy = strategy;

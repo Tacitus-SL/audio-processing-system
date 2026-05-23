@@ -81,7 +81,7 @@ public class AudioSystemConfig {
             EchoStrategy echo) {
         return new ProcessorChain()
                 .add(noiseGate)
-                .add(volumeControl)
-                .add(echo);
+                .add(echo)
+                .add(volumeControl);
     }
 }

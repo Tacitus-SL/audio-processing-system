@@ -18,7 +18,7 @@ public class EchoStrategy implements AudioProcessingStrategy {
     }
 
     public synchronized void setDelayMs(int delayMs) {
-        int delaySamples = (delayMs * sampleRate) / 1000;
+        int delaySamples = Math.max(1, (delayMs * sampleRate) / 1000);
         if (delayBuffer == null || delayBuffer.length != delaySamples) {
             this.delayBuffer = new short[delaySamples];
             this.bufferIndex = 0;
@@ -28,22 +28,26 @@ public class EchoStrategy implements AudioProcessingStrategy {
     @Override
     public synchronized byte[] processAudio(byte[] inputData) {
         byte[] outputData = new byte[inputData.length];
+        int length = inputData.length - (inputData.length % 2);
 
-        for (int i = 0; i < inputData.length - 1; i += 2) {
-            int currentSample = (inputData[i] & 0xFF) | (inputData[i + 1] << 8);
+        for (int i = 0; i < length; i += 2) {
+            short currentSample = (short) ((inputData[i] & 0xFF) | ((inputData[i + 1] & 0xFF) << 8));
 
             int delayedSample = delayBuffer[bufferIndex];
 
             int mixedSample = (int) (currentSample + (delayedSample * decayFactor));
-
             mixedSample = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, mixedSample));
 
-            delayBuffer[bufferIndex] = (short) currentSample;
+            delayBuffer[bufferIndex] = (short) mixedSample;
 
             bufferIndex = (bufferIndex + 1) % delayBuffer.length;
 
             outputData[i]     = (byte) (mixedSample & 0xFF);
             outputData[i + 1] = (byte) ((mixedSample >> 8) & 0xFF);
+        }
+
+        if (inputData.length % 2 != 0) {
+            outputData[inputData.length - 1] = inputData[inputData.length - 1];
         }
 
         return outputData;

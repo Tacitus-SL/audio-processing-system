@@ -19,12 +19,12 @@ public class VolumeControlStrategy implements AudioProcessingStrategy {
     public byte[] processAudio(byte[] inputData) {
         int length = inputData.length - (inputData.length % 2);
         byte[] outputData = new byte[inputData.length];
+        double currentFactor = this.volumeFactor;
 
         for (int i = 0; i < length; i += 2) {
-            int sample = (inputData[i] & 0xFF) | (inputData[i + 1] << 8);
+            short sample = (short) ((inputData[i] & 0xFF) | ((inputData[i + 1] & 0xFF) << 8));
 
-            int scaled = (int) (sample * volumeFactor);
-
+            int scaled = (int) (sample * currentFactor);
             scaled = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, scaled));
 
             outputData[i]     = (byte) (scaled & 0xFF);
