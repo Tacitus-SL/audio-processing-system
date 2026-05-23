@@ -87,7 +87,6 @@ public class ConfigManagerUI extends Application {
     private Slider reverbMixSlider;
     private Label reverbMixLabel;
 
-    // Добавлено:
     private CheckBox filterCheck;
     private ComboBox<String> filterModeCombo;
     private Slider filterCutoffSlider;
@@ -409,7 +408,6 @@ public class ConfigManagerUI extends Application {
                 activeFilterStrategy.setMode(
                     isLowPass ? FrequencyFilterStrategy.Mode.LOW_PASS : FrequencyFilterStrategy.Mode.HIGH_PASS
                 );
-                // Если фильтр выключен, правильно обновляем частоту обхода (bypass)
                 if (!filterCheck.isSelected()) {
                     activeFilterStrategy.setCutoff(isLowPass ? 20000.0 : 0.0);
                 }
@@ -421,7 +419,6 @@ public class ConfigManagerUI extends Application {
                 if (nv) {
                     activeFilterStrategy.setCutoff(filterCutoffSlider.getValue());
                 } else {
-                    // Если галочка снята, применяем безопасный bypass
                     boolean isLowPass = "Low-Pass".equals(filterModeCombo.getValue());
                     activeFilterStrategy.setCutoff(isLowPass ? 20000.0 : 0.0);
                 }
@@ -561,8 +558,8 @@ public class ConfigManagerUI extends Application {
         activeReverbStrategy = null;
         activeFilterStrategy = null;
 
-        inputChannel  = new ObservableChannel(50);
-        outputChannel = new ObservableChannel(50);
+        inputChannel  = new ObservableChannel(4);
+        outputChannel = new ObservableChannel(4);
         waveformView.setChannel(outputChannel);
 
         AudioPipeline.Builder builder = AudioPipeline.builder();
@@ -813,9 +810,23 @@ public class ConfigManagerUI extends Application {
     private TextField styledTextField(String prompt) {
         TextField tf = new TextField();
         tf.setPromptText(prompt);
-        tf.setStyle("-fx-background-color: " + COLOR_BG + "; -fx-text-fill: " + COLOR_TEXT + "; "
-                + "-fx-prompt-text-fill: " + COLOR_TEXT_DIM + "; "
-                + "-fx-border-color: " + COLOR_BORDER + "; -fx-border-radius: 6; -fx-background-radius: 6;");
+
+        tf.setEditable(false);
+
+        tf.setStyle(
+            "-fx-background-color: " + COLOR_BG + "; " +
+            "-fx-text-fill: " + COLOR_TEXT + "; " +
+            "-fx-prompt-text-fill: " + COLOR_TEXT_DIM + "; " +
+            "-fx-border-color: " + COLOR_BORDER + "; " +
+            "-fx-border-radius: 6; " +
+            "-fx-background-radius: 6; " +
+            "-fx-font-family: 'Arial'; " +
+            "-fx-font-size: 26px; " +
+            "-fx-padding: 8 12; " +
+            "-fx-cursor: default;"
+        );
+        tf.setPrefHeight(45);
+
         return tf;
     }
 

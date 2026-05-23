@@ -9,7 +9,7 @@ public class SineWaveSource implements AudioStream {
 
     private final SineWaveGenerator generator;
     private final AudioFormat format;
-    private static final int BUFFER_SIZE = 4096;
+    private static final int BUFFER_SIZE = 1024;
 
     public SineWaveSource(double frequency, double durationSeconds, double amplitude) {
         this.generator = new SineWaveGenerator(frequency, durationSeconds, amplitude);

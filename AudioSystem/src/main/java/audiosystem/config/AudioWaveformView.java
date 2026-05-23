@@ -28,7 +28,7 @@ public class AudioWaveformView extends Canvas implements DataPin {
     private final Object lock = new Object();
     private final AnimationTimer timer;
     private long lastDrawTime = 0;
-    private static final long MIN_FRAME_INTERVAL = 16_666_667L;
+    private static final long MIN_FRAME_INTERVAL = 66_666_667L;
 
     public AudioWaveformView(double width, double height, ObservableChannel channel) {
         super(width, height);

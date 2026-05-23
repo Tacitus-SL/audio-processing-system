@@ -9,12 +9,13 @@ public class SpeakerConsumer implements AudioStream {
 
     private SourceDataLine speakers;
     private final AudioFormat format;
+    private static final int BUFFER_SIZE = 2048;
 
     public SpeakerConsumer(AudioFormat format) throws LineUnavailableException {
         this.format = format;
         DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
         this.speakers = (SourceDataLine) AudioSystem.getLine(info);
-        this.speakers.open(format);
+        this.speakers.open(format, BUFFER_SIZE);
         this.speakers.start();
     }
 
@@ -33,7 +34,7 @@ public class SpeakerConsumer implements AudioStream {
     @Override
     public void close() throws IOException {
         if (speakers != null) {
-            speakers.drain();
+            speakers.flush();
             speakers.stop();
             speakers.close();
             speakers = null;
