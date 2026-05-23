@@ -16,6 +16,7 @@ public class PipelineConfig {
     private boolean distortionEnabled;
     private boolean distortionSoftEnabled;
     private boolean reverbEnabled;
+    private boolean filterEnabled;
     private boolean monoToStereoEnabled;
 
     private double gainFactor;
@@ -27,6 +28,9 @@ public class PipelineConfig {
     private double distortionThreshold;
     private double reverbRoomSize;
     private double reverbMix;
+
+    private String filterMode;
+    private double filterCutoff;
 
     private String sinkType;
     private String sinkFilePath;
@@ -63,6 +67,9 @@ public class PipelineConfig {
     public boolean isReverbEnabled() { return reverbEnabled; }
     public void setReverbEnabled(boolean reverbEnabled) { this.reverbEnabled = reverbEnabled; }
 
+    public boolean isFilterEnabled() { return filterEnabled; }
+    public void setFilterEnabled(boolean filterEnabled) { this.filterEnabled = filterEnabled; }
+
     public boolean isMonoToStereoEnabled() { return monoToStereoEnabled; }
     public void setMonoToStereoEnabled(boolean monoToStereoEnabled) { this.monoToStereoEnabled = monoToStereoEnabled; }
 
@@ -93,6 +100,12 @@ public class PipelineConfig {
     public double getReverbMix() { return reverbMix; }
     public void setReverbMix(double reverbMix) { this.reverbMix = reverbMix; }
 
+    public String getFilterMode() { return filterMode; }
+    public void setFilterMode(String filterMode) { this.filterMode = filterMode; }
+
+    public double getFilterCutoff() { return filterCutoff; }
+
+    public void setFilterCutoff(double filterCutoff) { this.filterCutoff = filterCutoff; }
     public String getSinkType() { return sinkType; }
     public void setSinkType(String sinkType) { this.sinkType = sinkType; }
 

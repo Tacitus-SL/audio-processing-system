@@ -45,6 +45,7 @@ public class ConfigManagerUI extends Application {
     private ObservableChannel inputChannel;
     private ObservableChannel outputChannel;
     private AudioWaveformView waveformView;
+
     private SineWaveSource activeSineSource;
     private GainStrategy activeGainStrategy;
     private VolumeControlStrategy activeVolumeStrategy;
@@ -52,6 +53,7 @@ public class ConfigManagerUI extends Application {
     private EchoStrategy activeEchoStrategy;
     private DistortionStrategy activeDistortionStrategy;
     private ReverbStrategy activeReverbStrategy;
+    private FrequencyFilterStrategy activeFilterStrategy;
 
     private TextArea logArea;
     private ComboBox<String> sourceCombo;
@@ -84,6 +86,13 @@ public class ConfigManagerUI extends Application {
     private Label reverbRoomLabel;
     private Slider reverbMixSlider;
     private Label reverbMixLabel;
+
+    // Добавлено:
+    private CheckBox filterCheck;
+    private ComboBox<String> filterModeCombo;
+    private Slider filterCutoffSlider;
+    private Label filterCutoffLabel;
+
     private CheckBox monoToStereoCheck;
     private ComboBox<String> sinkCombo;
     private TextField sinkFilePath;
@@ -342,11 +351,11 @@ public class ConfigManagerUI extends Application {
                 activeDistortionStrategy.setSoft(nv);
             }
         });
-        
+
         distortionGainSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
         distortionThresholdSlider.disableProperty().bind(distortionCheck.selectedProperty().not());
         distortionSoftCheck.disableProperty().bind(distortionCheck.selectedProperty().not());
-        
+
         HBox distGainRow = sliderRow(distortionGainSlider, distortionGainLabel);
         HBox distThreshRow = sliderRow(distortionThresholdSlider, distortionThresholdLabel);
         VBox distortionParams = new VBox(2, dimLabel("Gain (Intensity)"), distGainRow, dimLabel("Threshold (Clipping)"), distThreshRow, distortionSoftCheck);
@@ -373,13 +382,59 @@ public class ConfigManagerUI extends Application {
                     activeReverbStrategy.setMix(nv.doubleValue());
                 }
         });
-        
+
         reverbRoomSlider.disableProperty().bind(reverbCheck.selectedProperty().not());
         reverbMixSlider.disableProperty().bind(reverbCheck.selectedProperty().not());
-        
+
         HBox reverbRoomRow = sliderRow(reverbRoomSlider, reverbRoomLabel);
         HBox reverbMixRow = sliderRow(reverbMixSlider, reverbMixLabel);
         VBox reverbParams = new VBox(2, dimLabel("Room Size"), reverbRoomRow, dimLabel("Mix (Dry/Wet)"), reverbMixRow);
+
+        filterCheck = styledCheckBox("Frequency Filter");
+        filterModeCombo = styledCombo("Low-Pass", "High-Pass");
+        filterModeCombo.setValue("Low-Pass");
+        filterCutoffSlider = styledSlider(100, 8000, 1000);
+        filterCutoffLabel = dimLabel("1000 Hz");
+
+        filterCutoffSlider.valueProperty().addListener((o, ov, nv) -> {
+            filterCutoffLabel.setText(nv.intValue() + " Hz");
+            if (activeFilterStrategy != null && filterCheck.isSelected()) {
+                activeFilterStrategy.setCutoff(nv.doubleValue());
+            }
+        });
+
+        filterModeCombo.setOnAction(e -> {
+            boolean isLowPass = "Low-Pass".equals(filterModeCombo.getValue());
+            if (activeFilterStrategy != null) {
+                activeFilterStrategy.setMode(
+                    isLowPass ? FrequencyFilterStrategy.Mode.LOW_PASS : FrequencyFilterStrategy.Mode.HIGH_PASS
+                );
+                // Если фильтр выключен, правильно обновляем частоту обхода (bypass)
+                if (!filterCheck.isSelected()) {
+                    activeFilterStrategy.setCutoff(isLowPass ? 20000.0 : 0.0);
+                }
+            }
+        });
+
+        filterCheck.selectedProperty().addListener((o, ov, nv) -> {
+            if (activeFilterStrategy != null) {
+                if (nv) {
+                    activeFilterStrategy.setCutoff(filterCutoffSlider.getValue());
+                } else {
+                    // Если галочка снята, применяем безопасный bypass
+                    boolean isLowPass = "Low-Pass".equals(filterModeCombo.getValue());
+                    activeFilterStrategy.setCutoff(isLowPass ? 20000.0 : 0.0);
+                }
+            }
+        });
+
+        filterCutoffSlider.disableProperty().bind(filterCheck.selectedProperty().not());
+        filterModeCombo.disableProperty().bind(filterCheck.selectedProperty().not());
+
+        VBox filterParams = new VBox(4,
+            dimLabel("Mode"), filterModeCombo,
+            dimLabel("Cutoff Frequency"), sliderRow(filterCutoffSlider, filterCutoffLabel)
+        );
 
         monoToStereoCheck = styledCheckBox("Mono → Stereo");
 
@@ -395,6 +450,8 @@ public class ConfigManagerUI extends Application {
                 reverbCheck, reverbParams,
                 separator(),
                 distortionCheck, distortionParams,
+                separator(),
+                filterCheck, filterParams,
                 separator(),
                 monoToStereoCheck
         );
@@ -502,6 +559,7 @@ public class ConfigManagerUI extends Application {
         activeEchoStrategy = null;
         activeDistortionStrategy = null;
         activeReverbStrategy = null;
+        activeFilterStrategy = null;
 
         inputChannel  = new ObservableChannel(50);
         outputChannel = new ObservableChannel(50);
@@ -540,6 +598,13 @@ public class ConfigManagerUI extends Application {
             distortionSoftCheck.isSelected()
         );
 
+        activeFilterStrategy = new FrequencyFilterStrategy(
+            "Low-Pass".equals(filterModeCombo.getValue())
+                ? FrequencyFilterStrategy.Mode.LOW_PASS
+                : FrequencyFilterStrategy.Mode.HIGH_PASS,
+            filterCheck.isSelected() ? filterCutoffSlider.getValue() : 20000
+        );
+
         ProcessorChain chain = new ProcessorChain();
         chain.add(activeGainStrategy);
         chain.add(activeVolumeStrategy);
@@ -547,6 +612,9 @@ public class ConfigManagerUI extends Application {
         chain.add(activeEchoStrategy);
         chain.add(activeReverbStrategy);
         chain.add(activeDistortionStrategy);
+        chain.add(activeFilterStrategy);
+
+
         if (monoToStereoCheck.isSelected()) chain.add(new MonoToStereoStrategy());
 
         builder.processor(chain);
@@ -577,6 +645,7 @@ public class ConfigManagerUI extends Application {
             activeEchoStrategy = null;
             activeDistortionStrategy = null;
             activeReverbStrategy = null;
+            activeFilterStrategy = null;
             SystemLogger.logInfo("Pipeline stopped.");
         }
     }
@@ -646,6 +715,10 @@ public class ConfigManagerUI extends Application {
         config.setReverbRoomSize(reverbRoomSlider.getValue());
         config.setReverbMix(reverbMixSlider.getValue());
 
+        config.setFilterEnabled(filterCheck.isSelected());
+        config.setFilterMode(filterModeCombo.getValue());
+        config.setFilterCutoff(filterCutoffSlider.getValue());
+
         config.setMonoToStereoEnabled(monoToStereoCheck.isSelected());
 
         config.setSinkType(sinkCombo.getValue());
@@ -680,6 +753,10 @@ public class ConfigManagerUI extends Application {
         reverbCheck.setSelected(config.isReverbEnabled());
         reverbRoomSlider.setValue(config.getReverbRoomSize());
         reverbMixSlider.setValue(config.getReverbMix());
+
+        filterCheck.setSelected(config.isFilterEnabled());
+        if (config.getFilterMode() != null) filterModeCombo.setValue(config.getFilterMode());
+        filterCutoffSlider.setValue(config.getFilterCutoff());
 
         monoToStereoCheck.setSelected(config.isMonoToStereoEnabled());
 
