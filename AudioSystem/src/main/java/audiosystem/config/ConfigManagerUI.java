@@ -809,6 +809,7 @@ public class ConfigManagerUI extends Application {
     private final ComboBox<String> styledCombo(String... items) {
         ComboBox<String> combo = new ComboBox<>();
         combo.getItems().addAll(items);
+        combo.setMaxWidth(Double.MAX_VALUE);
         combo.setPrefHeight(45);
         combo.setStyle("-fx-background-color: " + COLOR_PANEL + "; -fx-background-radius: 6; -fx-font-size: 26px; -fx-font-family: 'Arial';");
 
