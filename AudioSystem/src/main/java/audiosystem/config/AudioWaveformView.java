@@ -24,11 +24,15 @@ public class AudioWaveformView extends Canvas implements DataPin {
     private static final Color COLOR_LABEL     = Color.web("#475569");
 
     private ObservableChannel channel;
-    private byte[] currentBuffer;
-    private final Object lock = new Object();
     private final AnimationTimer timer;
     private long lastDrawTime = 0;
     private static final long MIN_FRAME_INTERVAL = 66_666_667L;
+
+    private static final int HISTORY_SAMPLES = 4096;
+    private final short[] history = new short[HISTORY_SAMPLES];
+    private int writePos = 0;
+    private boolean hasData = false;
+    private final Object lock = new Object();
 
     public AudioWaveformView(double width, double height, ObservableChannel channel) {
         super(width, height);
@@ -66,10 +70,18 @@ public class AudioWaveformView extends Canvas implements DataPin {
     @Override
     public void notifyDataAvailable() {
         byte[] data = channel.getLastData();
-        if (data != null && data.length > 0) {
-            synchronized (lock) {
-                this.currentBuffer = data.clone();
+        if (data == null || data.length < 2) return;
+
+        int numSamples = data.length / 2;
+        short[] incoming = new short[numSamples];
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(incoming);
+
+        synchronized (lock) {
+            for (short s : incoming) {
+                history[writePos] = s;
+                writePos = (writePos + 1) % HISTORY_SAMPLES;
             }
+            hasData = true;
         }
     }
 
@@ -123,32 +135,22 @@ public class AudioWaveformView extends Canvas implements DataPin {
         gc.fillText(" 0.0", 4, centerY - 2);
         gc.fillText("-1.0", 4, h - 4);
 
-        byte[] data;
+        short[] snapshot;
+        boolean hasSnapshot;
         synchronized (lock) {
-            data = currentBuffer;
+            hasSnapshot = hasData;
+            snapshot = new short[HISTORY_SAMPLES];
+            for (int i = 0; i < HISTORY_SAMPLES; i++) {
+                snapshot[i] = history[(writePos + i) % HISTORY_SAMPLES];
+            }
         }
 
-        if (data == null || data.length < 4) {
-            gc.setStroke(COLOR_IDLE_LINE);
-            gc.setLineWidth(1.5);
-            gc.setLineDashes(8, 4);
-            gc.strokeLine(0, centerY, w, centerY);
-            gc.setLineDashes(null);
-
-            gc.setFill(COLOR_LABEL);
-            gc.setFont(javafx.scene.text.Font.font("Arial", 12));
-            String msg = "Waiting for audio signal…";
-            gc.fillText(msg, w / 2 - 80, centerY + 20);
+        if (!hasSnapshot) {
             return;
         }
 
-        int numSamples = data.length / 2;
-        short[] samples = new short[numSamples];
-        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
-
-        int step = Math.max(1, numSamples / (int) w);
-        int drawSamples = numSamples / step;
-        if (drawSamples < 2) return;
+        int drawSamples = (int) w;
+        int step = Math.max(1, HISTORY_SAMPLES / drawSamples);
 
         LinearGradient gradient = new LinearGradient(
                 0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
@@ -159,17 +161,14 @@ public class AudioWaveformView extends Canvas implements DataPin {
         gc.setLineWidth(1.5);
         gc.beginPath();
 
-        double xStep = w / (drawSamples - 1);
         double amplitudeScale = (h * 0.45) / 32768.0;
 
         for (int i = 0; i < drawSamples; i++) {
-            double x = i * xStep;
-            double y = centerY - (samples[i * step] * amplitudeScale);
-            if (i == 0) {
-                gc.moveTo(x, y);
-            } else {
-                gc.lineTo(x, y);
-            }
+            int sampleIdx = (int) ((long) i * HISTORY_SAMPLES / drawSamples);
+            double x = i;
+            double y = centerY - snapshot[sampleIdx] * amplitudeScale;
+            if (i == 0) gc.moveTo(x, y);
+            else gc.lineTo(x, y);
         }
         gc.stroke();
 
@@ -178,9 +177,8 @@ public class AudioWaveformView extends Canvas implements DataPin {
         gc.beginPath();
         gc.moveTo(0, centerY);
         for (int i = 0; i < drawSamples; i++) {
-            double x = i * xStep;
-            double y = centerY - (samples[i * step] * amplitudeScale);
-            gc.lineTo(x, y);
+            int sampleIdx = (int) ((long) i * HISTORY_SAMPLES / drawSamples);
+            gc.lineTo(i, centerY - snapshot[sampleIdx] * amplitudeScale);
         }
         gc.lineTo(w, centerY);
         gc.closePath();
