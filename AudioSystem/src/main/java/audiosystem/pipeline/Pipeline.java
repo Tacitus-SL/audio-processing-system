@@ -6,4 +6,6 @@ public interface Pipeline {
     void stop();
 
     boolean isRunning();
+
+    void setOnFinished(Runnable callback);
 }

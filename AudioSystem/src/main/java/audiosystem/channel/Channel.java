@@ -17,7 +17,7 @@ public class Channel {
     }
 
     public void addAudioData(byte[] data) throws InterruptedException {
-        audioDataBuffer.put(data);
+        audioDataBuffer.offer(data, 2, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     public byte[] takeAudioData() throws InterruptedException {
@@ -43,5 +43,10 @@ public class Channel {
         } else {
             throw new IllegalArgumentException("Subchannel with key " + key + " does not exist.");
         }
+    }
+
+    public void forceSignal() {
+        audioDataBuffer.clear();
+        audioDataBuffer.offer(new byte[0]);
     }
 }

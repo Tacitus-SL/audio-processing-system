@@ -26,7 +26,7 @@ public class SpeakerConsumer implements AudioStream {
 
     @Override
     public void write(byte[] data) throws IOException {
-        if (speakers != null && data.length > 0) {
+        if (speakers != null && data.length > 0 && !Thread.currentThread().isInterrupted()) {
             speakers.write(data, 0, data.length);
         }
     }
@@ -34,10 +34,13 @@ public class SpeakerConsumer implements AudioStream {
     @Override
     public void close() throws IOException {
         if (speakers != null) {
-            speakers.flush();
-            speakers.stop();
-            speakers.close();
+            final SourceDataLine line = speakers;
             speakers = null;
+            new Thread(() -> {
+                line.stop();
+                line.flush();
+                line.close();
+            }, "speaker-closer").start();
         }
     }
 }

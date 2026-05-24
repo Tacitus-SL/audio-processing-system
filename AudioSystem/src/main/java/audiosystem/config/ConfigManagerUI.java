@@ -457,14 +457,17 @@ public class ConfigManagerUI extends Application {
 
     private VBox buildSinkSection(Stage stage) {
         VBox section = createSection("Audio Output");
-
         sinkCombo = styledCombo("Speakers", "WAV File");
         sinkCombo.setValue("Speakers");
 
         sinkFilePath = styledTextField("output.wav");
+        sinkFilePath.setText("output.wav");
+
         Button saveAsBtn = smallButton("Save As");
         saveAsBtn.setOnAction(e -> {
             FileChooser fc = new FileChooser();
+            fc.setTitle("Save Processed Audio");
+            fc.setInitialFileName("output.wav");
             fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("WAV Files", "*.wav"));
             File f = fc.showSaveDialog(stage);
             if (f != null) sinkFilePath.setText(f.getAbsolutePath());
@@ -627,6 +630,14 @@ public class ConfigManagerUI extends Application {
         }
 
         activePipeline = builder.build();
+        activePipeline.setOnFinished(() -> Platform.runLater(() -> {
+            startButton.setDisable(false);
+            stopButton.setDisable(true);
+            statusLabel.setText("● Ready");
+            statusLabel.setTextFill(Color.web(COLOR_GREEN));
+            activePipeline = null;
+            SystemLogger.logInfo("Playback finished.");
+        }));
         activePipeline.start();
         SystemLogger.logInfo("Pipeline started.");
     }
@@ -643,7 +654,6 @@ public class ConfigManagerUI extends Application {
             activeDistortionStrategy = null;
             activeReverbStrategy = null;
             activeFilterStrategy = null;
-            SystemLogger.logInfo("Pipeline stopped.");
         }
     }
 
@@ -676,10 +686,17 @@ public class ConfigManagerUI extends Application {
             try {
                 ObjectMapper mapper = new ObjectMapper();
                 PipelineConfig config = mapper.readValue(file, PipelineConfig.class);
+
                 applyConfigToUI(config);
+
+                if (activePipeline != null && activePipeline.isRunning()) {
+                    stopPipeline();
+                    startPipeline();
+                }
+
                 SystemLogger.logInfo("Configuration loaded from: " + file.getName());
-            } catch (IOException e) {
-                SystemLogger.logError("Failed to load config", e);
+            } catch (Exception e) {
+                SystemLogger.logError("Failed to load or apply config", e);
             }
         }
     }
@@ -789,22 +806,37 @@ public class ConfigManagerUI extends Application {
     }
 
     @SafeVarargs
-    private final <T> ComboBox<T> styledCombo(T... items) {
-        ComboBox<T> cb = new ComboBox<>();
-        cb.getItems().addAll(items);
-        cb.setMaxWidth(Double.MAX_VALUE);
-        cb.setPrefHeight(38);
-        cb.setStyle(
-            "-fx-background-color: " + COLOR_BG + "; " +
-            "-fx-text-fill: " + COLOR_TEXT + "; " +
-            "-fx-border-color: " + COLOR_BORDER + "; " +
-            "-fx-border-radius: 6; " +
-            "-fx-background-radius: 6; " +
-            "-fx-font-family: 'Arial'; " +
-            "-fx-font-size: 28px; " +
-            "-fx-padding: 6 10;"
-        );
-        return cb;
+    private final ComboBox<String> styledCombo(String... items) {
+        ComboBox<String> combo = new ComboBox<>();
+        combo.getItems().addAll(items);
+        combo.setPrefHeight(45);
+        combo.setStyle("-fx-background-color: " + COLOR_PANEL + "; -fx-background-radius: 6; -fx-font-size: 26px; -fx-font-family: 'Arial';");
+
+        combo.setButtonCell(new ListCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? "" : item);
+                setStyle("-fx-text-fill: white; -fx-font-size: 26px; -fx-font-family: 'Arial';");
+            }
+        });
+
+        combo.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? "" : item);
+                if (!empty) {
+                    setStyle("-fx-text-fill: white; -fx-background-color: " + COLOR_PANEL + "; -fx-font-size: 26px; -fx-font-family: 'Arial';");
+                    setOnMouseEntered(e -> setStyle("-fx-text-fill: white; -fx-background-color: " + COLOR_ACCENT + "; -fx-font-size: 26px; -fx-font-family: 'Arial';"));
+                    setOnMouseExited(e -> setStyle("-fx-text-fill: white; -fx-background-color: " + COLOR_PANEL + "; -fx-font-size: 26px; -fx-font-family: 'Arial';"));
+                } else {
+                    setStyle("-fx-background-color: " + COLOR_PANEL + ";");
+                }
+            }
+        });
+
+        return combo;
     }
 
     private TextField styledTextField(String prompt) {

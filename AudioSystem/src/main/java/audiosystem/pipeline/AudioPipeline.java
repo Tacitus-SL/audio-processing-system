@@ -24,6 +24,11 @@ public class AudioPipeline implements Pipeline {
     private volatile boolean running = false;
 
     private ExecutorService executor;
+    private volatile Runnable onFinished;
+
+    public void setOnFinished(Runnable callback) {
+        this.onFinished = callback;
+    }
 
     private AudioPipeline(Builder builder) {
         this.sources = List.copyOf(builder.sources);
@@ -55,8 +60,8 @@ public class AudioPipeline implements Pipeline {
             Channel inChannel = channels.get(channels.size() - sinks.size() + i);
 
             executor.submit(() -> {
-                try (sink) {
-                    while (running && !Thread.currentThread().isInterrupted()) {
+                try {
+                    while (!Thread.currentThread().isInterrupted()) {
                         byte[] data = inChannel.takeAudioData();
                         if (data.length == 0) break;
                         sink.write(data);
@@ -65,6 +70,11 @@ public class AudioPipeline implements Pipeline {
                     Thread.currentThread().interrupt();
                 } catch (IOException e) {
                     if (running) SystemLogger.logError("Sink failed", e);
+                } finally {
+                    try { sink.close(); }
+                    catch (IOException e) { SystemLogger.logError("Failed to close sink", e); }
+                    running = false;
+                    if (onFinished != null) onFinished.run();
                 }
             });
         }
@@ -124,14 +134,17 @@ public class AudioPipeline implements Pipeline {
     @Override
     public void stop() {
         if (!running) return;
-
         running = false;
         SystemLogger.logInfo("Pipeline stopping...");
+
+        for (Channel channel : channels) {
+            channel.forceSignal();
+        }
 
         if (executor != null && !executor.isShutdown()) {
             executor.shutdownNow();
             try {
-                if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
+                if (!executor.awaitTermination(500, TimeUnit.MILLISECONDS)) {
                     SystemLogger.logInfo("Warning: Some threads did not terminate gracefully.");
                 }
             } catch (InterruptedException e) {

@@ -15,8 +15,25 @@ public class WAVFileReader implements AudioStream {
 
     public WAVFileReader(File file) throws UnsupportedAudioFileException, IOException {
         this.file = file;
-        this.audioInputStream = AudioSystem.getAudioInputStream(file);
-        this.format = audioInputStream.getFormat();
+        AudioInputStream stream = AudioSystem.getAudioInputStream(file);
+        AudioFormat baseFormat = stream.getFormat();
+        
+        if (baseFormat.getEncoding() != AudioFormat.Encoding.PCM_SIGNED) {
+            AudioFormat targetFormat = new AudioFormat(
+                AudioFormat.Encoding.PCM_SIGNED,
+                baseFormat.getSampleRate(),
+                16,
+                baseFormat.getChannels(),
+                baseFormat.getChannels() * 2,
+                baseFormat.getSampleRate(),
+                false
+            );
+            this.audioInputStream = AudioSystem.getAudioInputStream(targetFormat, stream);
+            this.format = targetFormat;
+        } else {
+            this.audioInputStream = stream;
+            this.format = baseFormat;
+        }
     }
 
     public AudioFormat getFormat() {

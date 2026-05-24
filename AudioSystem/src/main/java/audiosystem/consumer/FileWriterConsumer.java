@@ -2,7 +2,7 @@ package audiosystem.consumer;
 
 import audiosystem.audiostream.AudioStream;
 import audiosystem.util.WAVUtils;
-
+import audiosystem.util.SystemLogger;
 import javax.sound.sampled.AudioFormat;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -25,19 +25,22 @@ public class FileWriterConsumer implements AudioStream {
     }
 
     @Override
-    public void write(byte[] data) throws IOException {
-        if (data.length > 0) {
-            buffer.write(data);
+    public void close() throws IOException {
+        try {
+            int sampleRate = (int) format.getSampleRate();
+            int channels = format.getChannels();
+            int bitDepth = format.getSampleSizeInBits();
+            WAVUtils.writeWAV(file, buffer.toByteArray(), sampleRate, channels, bitDepth);
+            SystemLogger.logInfo("File saved: " + file.getAbsolutePath());
+        } catch (Throwable t) {
+            SystemLogger.logError("Failed to save WAV file", (Exception) t);
         }
     }
 
     @Override
-    public void close() throws IOException {
-        int sampleRate = (int) format.getSampleRate();
-        int channels = format.getChannels();
-        int bitDepth = format.getSampleSizeInBits();
-
-        WAVUtils.writeWAV(file, buffer.toByteArray(), sampleRate, channels, bitDepth);
-        System.out.println("[FileWriterConsumer] File successfully saved: " + file.getAbsolutePath());
+    public void write(byte[] data) throws IOException {
+        if (data.length > 0) {
+            buffer.write(data);
+        }
     }
 }
