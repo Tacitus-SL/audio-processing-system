@@ -2,55 +2,96 @@
 
 # Audio Processing System
 
-A streaming audio processing system in Java utilizing an object-oriented approach and various design patterns. This project was developed as part of an academic assignment (OOP Assignment).
+A streaming audio processing system in Java utilizing an object-oriented approach and various design patterns.
 
 ## Features
+
 - **Multithreaded Pipeline:** Architecture based on Sources, Processors, and Sinks connected via thread-safe Channels.
 - **Support for various I/O:**
-    - WAV file reading and writing (16-bit PCM).
-    - Generation of mathematically pure sine waves.
-    - Real-time audio capture from the microphone.
-    - Playback through system speakers.
+  - WAV file reading and writing (16-bit PCM) with accurate duration tracking.
+  - Generation of mathematically pure sine waves.
+  - Real-time audio capture from the microphone.
+  - Playback through system speakers.
 - **Digital Signal Processing (DSP) Chain:**
-    - **Volume Control:** Amplitude scaling with clipping protection.
-    - **Noise Gate:** Suppressing noise below a specific threshold.
-    - **Echo:** Delay effect with configurable feedback and delay time.
-    - **Distortion:** Non-linear signal distortion.
-    - **Mono to Stereo:** Conversion of mono signals to pseudo-stereo.
-- **Visualization:** Real-time waveform display via JavaFX UI.
-- **Serialization:** Ability to save and load effect chain configurations as JSON files.
+  - **Gain:** Input pre-amplification with configurable factor.
+  - **Volume Control:** Amplitude scaling with clipping protection.
+  - **Noise Gate:** Suppressing noise below a configurable threshold.
+  - **Echo:** Delay effect with configurable feedback and delay time.
+  - **Reverb:** Room simulation with configurable room size and dry/wet mix.
+  - **Distortion:** Non-linear signal distortion with hard and soft clipping modes.
+  - **Frequency Filter:** Low-pass and high-pass filtering with configurable cutoff.
+  - **Mono to Stereo:** Conversion of mono signals to pseudo-stereo.
+- **Real-time Visualization:** Waveform display with scrolling history via JavaFX Canvas.
+- **Live Parameter Control:** All DSP parameters can be adjusted while the pipeline is running.
+- **Configuration Serialization:** Save and load complete effect chain configurations as JSON files.
 
 ## Technologies
+
 - **Java 11+**
 - **Maven** (build and dependency management)
 - **Spring Boot** (application infrastructure and context management)
 - **JavaFX** (Graphical User Interface)
+- **Jackson** (JSON serialization)
 - **JUnit 5** (testing)
 
-## Architecture and Patterns
-- **Strategy:** Used for implementing various audio processing algorithms.
-- **Composite:** `ProcessorChain` allows combining multiple strategies into a single chain.
-- **Builder:** `AudioPipeline.Builder` provides a convenient and safe configuration for the complex pipeline.
-- **Observer:** Used for feeding data to `AudioWaveformView` without disrupting the main data flow.
-- **Interface Segregation:** Use of the `AudioStream` interface to abstract sources and consumers.
+## Project Structure
+
+```
+src/main/java/audiosystem/
+├── audiostream/        # AudioStream interface (sources and consumers)
+├── channel/            # Thread-safe Channel and ObservableChannel (Observer)
+├── config/             # JavaFX UI, waveform view, pipeline config model
+├── consumer/           # FileWriterConsumer, SpeakerConsumer
+├── converter/          # Converter interface, SpeechToTextConverter
+├── pin/                # DataPin, AudioProcessorPin (observer hooks)
+├── pipeline/           # AudioPipeline (Builder pattern), Pipeline interface
+├── processing/         # Strategy implementations + ProcessorChain (Composite)
+├── source/             # WAVFileReader, SineWaveSource, MicrophoneSource
+└── util/               # SystemLogger, WAVUtils
+```
+
+## Architecture and Design Patterns
+
+| Pattern | Usage |
+|---|---|
+| **Strategy** | Each DSP effect (`GainStrategy`, `EchoStrategy`, etc.) implements `AudioProcessingStrategy` |
+| **Composite** | `ProcessorChain` combines multiple strategies into a single processing unit |
+| **Builder** | `AudioPipeline.Builder` provides safe and fluent pipeline configuration |
+| **Observer** | `ObservableChannel` notifies `DataPin` subscribers (e.g. waveform view) without disrupting the main data flow |
+| **Interface Segregation** | `AudioStream` abstracts both sources and consumers behind a unified interface |
 
 ## Getting Started
-To build and run the application, ensure you have Maven installed.
+
+Ensure you have **Java 11+** and **Maven** installed.
 
 ### Run GUI
+
 ```bash
 cd AudioSystem
 mvn javafx:run
 ```
 
 ### Run Tests
+
 ```bash
 cd AudioSystem
 mvn test
 ```
 
 ### Console Demonstration
+
 ```bash
 cd AudioSystem
 mvn exec:java -Dexec.mainClass="audiosystem.AudioSystemApplication" -Dexec.args="--demo"
 ```
+
+## Tests
+
+Unit and integration tests are located in `src/test/java/audiosystem/` and cover:
+
+- `ChannelTest` — thread-safe data passing through channels
+- `AudioPipelineIntegrationTest` — end-to-end pipeline execution
+- `GainStrategyTest`, `VolumeControlStrategyTest`, `NoiseGateStrategyTest`
+- `EchoStrategyTest`, `ReverbStrategyTest`
+- `DistortionStrategyTest`, `MonoToStereoStrategyTest`
+- `ProcessorChainTest`, `FrequencyFilterStrategyTest`
