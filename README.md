@@ -3,7 +3,7 @@
 A streaming audio processing system in Java utilizing an object-oriented approach and various design patterns.
 
 ## Educational Project
-Developed as part of Programming Paradigms course at NUP 2026.
+Developed as part of Programming Paradigms course at NUP 2026. 
 
 ## Features
 
