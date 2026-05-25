@@ -1,8 +1,9 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/6vw5SsB_)
-
 # Audio Processing System
 
 A streaming audio processing system in Java utilizing an object-oriented approach and various design patterns.
+
+## Educational Project
+Developed as part of Programming Paradigms course at NUP 2026.
 
 ## Features
 
